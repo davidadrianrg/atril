@@ -27,11 +27,11 @@ class StartupGateTest {
     @Test
     fun `onboarding wins over notification targets`() {
         assertEquals(
-            Screen.Config.route,
+            ONBOARDING_ROUTE,
             StartupGate.startRoute(empty, hasStorageAccess = true, startInUpdates = false, startInEmulators = true),
         )
         assertEquals(
-            Screen.Config.route,
+            ONBOARDING_ROUTE,
             StartupGate.startRoute(configured, hasStorageAccess = false, startInUpdates = false, startInEmulators = true),
         )
     }

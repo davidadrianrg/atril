@@ -2058,7 +2058,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.LOCAL) {
+        if (settingsCat == SettingsCategory.STORAGE) {
         // ── Directorio de ROMs ──
         SettingsSection(icon = AppIcons.Folder, title = tr("settings.roms.title")) {
             OutlinedTextField(
@@ -2088,7 +2088,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.LOCAL) {
+        if (settingsCat == SettingsCategory.CONNECTION) {
         // ── Escanear biblioteca ──
         SettingsSection(icon = AppIcons.Search, title = tr("common.scan_library")) {
             Text(

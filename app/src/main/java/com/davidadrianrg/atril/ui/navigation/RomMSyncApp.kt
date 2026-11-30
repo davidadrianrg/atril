@@ -52,6 +52,7 @@ import com.davidadrianrg.atril.ui.components.rememberWindowInfo
 import com.davidadrianrg.atril.ui.screens.ConfigScreen
 import com.davidadrianrg.atril.ui.screens.DownloadQueueScreen
 import com.davidadrianrg.atril.ui.screens.LibraryScreen
+import com.davidadrianrg.atril.ui.screens.OnboardingScreen
 import com.davidadrianrg.atril.ui.screens.AppsScreen
 import com.davidadrianrg.atril.ui.screens.EmulatorsScreen
 import com.davidadrianrg.atril.ui.screens.PlatformsScreen
@@ -256,6 +257,19 @@ private fun AppNavHost(
         composable(Screen.Emulators.route) { EmulatorsScreen() }
         composable(Screen.Downloads.route) { DownloadQueueScreen(onBack = { navController.popBackStack() }) }
         composable(Screen.Sync.route) { SyncScreen() }
+        composable(ONBOARDING_ROUTE) {
+            val appContainer = (androidx.compose.ui.platform.LocalContext.current.applicationContext
+                as com.davidadrianrg.atril.RomMSyncApplication).container
+            OnboardingScreen(onFinished = {
+                // Tras terminar, la app arranca en su destino normal; el
+                // asistente no reaparece (ajustes guardados + permiso dado).
+                if (appContainer.settingsRepository.getCompanionModeBlocking()) {
+                    navigateTo(Screen.Library.route, navController)
+                } else {
+                    navigateTo(Screen.Play.route, navController)
+                }
+            })
+        }
         composable(Screen.Config.route) {
             ConfigScreen(
                 onOpenPlatforms = { navController.navigate(Screen.Platforms.route) },

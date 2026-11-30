@@ -14,7 +14,7 @@ class SettingsCategoryTest {
 
     @Test fun orderIsStable() {
         assertEquals(
-            listOf("CONNECTION", "APPEARANCE", "LOCAL", "SYNC", "DOWNLOADS", "ADVANCED", "ABOUT"),
+            listOf("CONNECTION", "STORAGE", "APPEARANCE", "LOCAL", "SYNC", "DOWNLOADS", "ADVANCED", "ABOUT"),
             SettingsCategory.entries.map { it.name },
         )
     }

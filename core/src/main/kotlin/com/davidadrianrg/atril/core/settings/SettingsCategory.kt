@@ -6,6 +6,7 @@ package com.davidadrianrg.atril.core.settings
  */
 enum class SettingsCategory(val labelKey: String) {
     CONNECTION("settings.cat.connection"),
+    STORAGE("settings.cat.storage"),
     APPEARANCE("settings.cat.appearance"),
     LOCAL("settings.cat.local"),
     SYNC("settings.cat.sync"),

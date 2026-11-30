@@ -28,7 +28,7 @@ object StartupGate {
         companionMode: Boolean = false,
     ): String? = when {
         settings == null -> null
-        needsOnboarding(settings, hasStorageAccess) -> Screen.Config.route
+        needsOnboarding(settings, hasStorageAccess) -> ONBOARDING_ROUTE
         startInUpdates -> Screen.Config.route
         startInEmulators -> Screen.Emulators.route
         companionMode -> Screen.Library.route
@@ -38,3 +38,6 @@ object StartupGate {
     fun needsOnboarding(settings: ServerConfig, hasStorageAccess: Boolean): Boolean =
         !settings.canStart || !hasStorageAccess
 }
+
+/** Ruta del asistente de primer arranque (no es una pestaña del menú). */
+const val ONBOARDING_ROUTE = "onboarding"

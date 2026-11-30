@@ -329,7 +329,7 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.LOCAL) {
+            if (settingsCat == SettingsCategory.STORAGE) {
             // ── Almacenamiento ──────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Folder,
@@ -439,7 +439,7 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.LOCAL) {
+            if (settingsCat == SettingsCategory.CONNECTION) {
             // ── Escanear biblioteca local ───────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Search,
@@ -1110,6 +1110,9 @@ fun ConfigScreen(
                 )
             }
 
+            }
+
+            if (settingsCat == SettingsCategory.SYNC) {
             // ── Copia de seguridad ──────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.SettingsBackupRestore,
@@ -1198,7 +1201,7 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.ABOUT) {
+            if (settingsCat == SettingsCategory.APPEARANCE) {
             // ── Controles (mando / teclado) ────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.SportsEsports,
