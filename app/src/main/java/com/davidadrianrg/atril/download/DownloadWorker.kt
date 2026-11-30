@@ -666,12 +666,23 @@ class DownloadWorker(
             var lastReportTime = System.currentTimeMillis()
             var lastReportBytes = 0L
             var speedBps = 0L
-            // Flush incremental cada ~256 MB: reparte la escritura a la SD a lo
-            // largo de la descarga en vez de acumular GBs en el caché del kernel
-            // y pagarlos todos en el fsync final (el "colgado al 100%").
-            val flushIntervalBytes = 256L * 1024 * 1024
+            // Flush incremental en HILO APARTE cada ~512 MB: acota el "colgado
+            // al 100%" (menos bytes pendientes en el fsync final) SIN parar el
+            // bucle de lectura — un fsync en el propio bucle arrancaba la
+            // descarga a la velocidad de la microSD y mataba el throughput.
+            val flushIntervalBytes = 512L * 1024 * 1024
             var lastFlushAt = 0L
+            val flushExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+            var flushPending: java.util.concurrent.Future<*>? = null
 
+            fun closeFlusher() {
+                runCatching {
+                    flushPending?.get()
+                    flushExecutor.shutdown()
+                }
+            }
+
+            try {
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
@@ -679,8 +690,11 @@ class DownloadWorker(
                 if (digest != null) digest.update(buffer, 0, read)
                 bytesDownloaded = bytesDownloaded + read.toLong()
                 if (bytesDownloaded - lastFlushAt >= flushIntervalBytes) {
-                    output.fd.sync()
+                    // El flush anterior debe terminar antes de programar otro.
+                    flushPending?.get()
                     lastFlushAt = bytesDownloaded
+                    val fd = output.fd
+                    flushPending = flushExecutor.submit { runCatching { fd.sync() } }
                 }
 
                 val now = System.currentTimeMillis()
@@ -724,14 +738,19 @@ class DownloadWorker(
             // caída de proceso tras el 100% puede dejar un fichero truncado
             // que el hash posterior detectaría como corrupto (o peor, pasar
             // inadvertido hasta abrirlo en el emulador).
-            // Fase explícita: con el caché ya vaciado por los flushes
-            // incrementales esto dura segundos, pero la UI debe decirlo.
+            // Fase explícita: la UI no debe parecer muerta durante el flush.
             reportProgress(
                 100, true, romId, romName, fileName, platformSlug,
                 downloadedBytes = totalBytes, totalBytes = totalBytes,
                 progressText = tr("android.downloads.flushing"),
             )
+            flushPending?.get()
             output.fd.sync()
+            closeFlusher()
+            } catch (e: Throwable) {
+                closeFlusher()
+                throw e
+            }
         } catch (e: Exception) {
             // Se conserva SIEMPRE el parcial para reanudar en el próximo intento
             throw e
