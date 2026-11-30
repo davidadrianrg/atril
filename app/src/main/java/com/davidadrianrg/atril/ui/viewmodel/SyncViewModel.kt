@@ -130,18 +130,16 @@ class SyncViewModel(
             val dataStore = SettingsDataStore.get(appContext)
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
-                    val webdav = com.davidadrianrg.atril.core.sync.webdav.WebDavClient(
-                        baseUrl = dataStore.getWebDavUrlBlocking(),
-                        username = dataStore.getWebDavUserBlocking(),
-                        password = dataStore.getWebDavPassBlocking(),
-                    )
+                    val cloud = com.davidadrianrg.atril.data.sync.SaveCloudFactory.create(appContext, dataStore)
+                        ?: error(tr("config.webdav.not_configured"))
                     val provider = com.davidadrianrg.atril.data.sync.LocalSaveSyncProvider(
                         context = appContext,
                         database = RomSyncDatabase.getDatabase(appContext),
                         settingsDataStore = dataStore,
                         localGames = (appContext as com.davidadrianrg.atril.RomMSyncApplication).container.localGamesRepository,
+                        cloud = cloud,
                     )
-                    com.davidadrianrg.atril.core.sync.localsave.LocalSaveSync(webdav, provider).syncAll()
+                    com.davidadrianrg.atril.core.sync.localsave.LocalSaveSync(cloud, provider).syncAll()
                 }
             }
             val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(java.util.Date())

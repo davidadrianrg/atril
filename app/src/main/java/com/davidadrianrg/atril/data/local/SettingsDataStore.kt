@@ -79,6 +79,8 @@ class SettingsDataStore private constructor(private val context: Context) {
         val WEBDAV_ENABLED = stringPreferencesKey("webdav_enabled")
         val WEBDAV_LAST_SYNC = stringPreferencesKey("webdav_last_sync")
         val SAVE_BACKUP_KEEP = intPreferencesKey("save_backup_keep")
+        val SAVE_CLOUD_PROVIDER = stringPreferencesKey("save_cloud_provider")
+        val DRIVE_ACCOUNT = stringPreferencesKey("drive_account")
         /** Presentación por defecto en el launcher: `card` | `physical`. */
         val LAUNCHER_DEFAULT_DISPLAY = stringPreferencesKey("launcher_default_display")
         /** Emulador de lanzamiento por plataforma: `slug=familia;slug=familia`. */
@@ -614,6 +616,26 @@ class SettingsDataStore private constructor(private val context: Context) {
     val saveBackupKeep: Flow<Int> = context.dataStore.data.map { it[SAVE_BACKUP_KEEP] ?: 5 }
 
     suspend fun setSaveBackupKeep(n: Int) { context.dataStore.edit { it[SAVE_BACKUP_KEEP] = n } }
+
+    /** Backend de saves locales: «webdav» (por defecto) o «drive». */
+    val saveCloudProvider: Flow<String> = context.dataStore.data.map { it[SAVE_CLOUD_PROVIDER] ?: "webdav" }
+    val driveAccount: Flow<String> = context.dataStore.data.map { it[DRIVE_ACCOUNT] ?: "" }
+
+    suspend fun setSaveCloudProvider(provider: String) {
+        context.dataStore.edit { it[SAVE_CLOUD_PROVIDER] = provider }
+    }
+
+    suspend fun setDriveAccount(account: String) {
+        context.dataStore.edit { it[DRIVE_ACCOUNT] = account }
+    }
+
+    fun getSaveCloudProviderBlocking(): String = runCatching {
+        runBlocking { context.dataStore.data.first()[SAVE_CLOUD_PROVIDER] ?: "webdav" }
+    }.getOrDefault("webdav")
+
+    fun getDriveAccountBlocking(): String = runCatching {
+        runBlocking { context.dataStore.data.first()[DRIVE_ACCOUNT] ?: "" }
+    }.getOrDefault("")
 
     // ── Saves locales vía WebDAV ────────────────────────────────────────
     val webdavUrl: Flow<String> = context.dataStore.data.map { it[WEBDAV_URL] ?: "" }

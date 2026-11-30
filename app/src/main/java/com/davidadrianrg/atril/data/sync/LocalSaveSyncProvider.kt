@@ -24,6 +24,7 @@ class LocalSaveSyncProvider(
     private val database: RomSyncDatabase,
     private val settingsDataStore: SettingsDataStore,
     private val localGames: LocalGamesRepository,
+    private val cloud: com.davidadrianrg.atril.core.sync.cloud.SaveCloud,
 ) : LocalSaveSync.Provider {
 
     override fun games(): List<LocalSaveSync.GameSnapshot> {

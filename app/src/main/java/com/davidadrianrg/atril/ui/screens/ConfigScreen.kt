@@ -815,6 +815,102 @@ fun ConfigScreen(
                     )
                 }
 
+                // ── Saves locales: WebDAV o Google Drive ───────────────
+                val cloudProvider by viewModel.saveCloudProvider.collectAsState()
+                val driveAccount by viewModel.driveAccount.collectAsState()
+                val driveSignIn = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                ) { result ->
+                    val task = com.google.android.gms.auth.api.signin.GoogleSignIn
+                        .getSignedInAccountFromIntent(result.data)
+                    val account = try {
+                        task.getResult(com.google.android.gms.common.api.ApiException::class.java)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (account != null && account.email != null) {
+                        viewModel.setDriveAccount(account.email!!)
+                    }
+                }
+                SettingsSection(
+                    icon = Icons.Outlined.CloudSync,
+                    title = tr("config.cloud.title"),
+                ) {
+                    Text(
+                        tr("config.cloud.hint"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(
+                            selected = cloudProvider == "webdav",
+                            onClick = { viewModel.setSaveCloudProvider("webdav") },
+                            label = { Text(tr("config.cloud.webdav")) },
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = cloudProvider == "drive",
+                            onClick = { viewModel.setSaveCloudProvider("drive") },
+                            label = { Text(tr("config.cloud.drive")) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (cloudProvider == "drive") {
+                SettingsSection(
+                    icon = Icons.Outlined.CloudSync,
+                    title = tr("config.cloud.drive_account"),
+                ) {
+                    if (driveAccount.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(driveAccount, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    tr("config.cloud.drive_connected"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            TextButton(onClick = { viewModel.disconnectDrive() }) {
+                                Text(tr("romm.disconnect"))
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val options = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+                                    com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN,
+                                )
+                                    .requestEmail()
+                                    .requestScopes(
+                                        com.google.android.gms.common.api.Scope(
+                                            "https://www.googleapis.com/auth/drive.file",
+                                        ),
+                                    )
+                                    .build()
+                                driveSignIn.launch(
+                                    com.google.android.gms.auth.api.signin.GoogleSignIn
+                                        .getClient(context, options).signInIntent,
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text(tr("config.cloud.drive_connect"))
+                        }
+                        Text(
+                            tr("config.cloud.drive_hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                }
+                if (cloudProvider != "drive") {
                 // ── Saves locales vía WebDAV ───────────────────────────
                 val webdavUrl by viewModel.webdavUrl.collectAsState()
                 val webdavUser by viewModel.webdavUser.collectAsState()
@@ -893,6 +989,7 @@ fun ConfigScreen(
                             color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         )
                     }
+                }
                 }
 
                 if (saveSyncEnabledLocal ?: saveSyncEnabled) {

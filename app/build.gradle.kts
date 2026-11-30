@@ -123,6 +123,9 @@ dependencies {
     // Security (EncryptedSharedPreferences)
     implementation(libs.androidx.security.crypto)
 
+    // Cuenta de Google para vincular saves con Drive (REST, sin SDK de Drive).
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+
     // Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

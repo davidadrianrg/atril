@@ -149,21 +149,16 @@ class SaveSyncWorker(
         database: RomSyncDatabase,
     ) {
         if (!dataStore.getWebDavEnabledBlocking()) return
-        val url = dataStore.getWebDavUrlBlocking()
-        if (url.isBlank()) return
-        val webdav = com.davidadrianrg.atril.core.sync.webdav.WebDavClient(
-            baseUrl = url,
-            username = dataStore.getWebDavUserBlocking(),
-            password = dataStore.getWebDavPassBlocking(),
-        )
+        val cloud = SaveCloudFactory.create(applicationContext, dataStore) ?: return
         val provider = LocalSaveSyncProvider(
             context = applicationContext,
             database = database,
             settingsDataStore = dataStore,
             localGames = (applicationContext as com.davidadrianrg.atril.RomMSyncApplication).container.localGamesRepository,
+            cloud = cloud,
         )
         val result = try {
-            com.davidadrianrg.atril.core.sync.localsave.LocalSaveSync(webdav, provider).syncAll()
+            com.davidadrianrg.atril.core.sync.localsave.LocalSaveSync(cloud, provider).syncAll()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

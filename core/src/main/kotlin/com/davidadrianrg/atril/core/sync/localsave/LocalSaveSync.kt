@@ -1,7 +1,8 @@
 package com.davidadrianrg.atril.core.sync.localsave
 
+import com.davidadrianrg.atril.core.sync.cloud.CloudEntry
+import com.davidadrianrg.atril.core.sync.cloud.SaveCloud
 import com.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry
-import com.davidadrianrg.atril.core.sync.webdav.WebDavClient
 import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -28,7 +29,7 @@ import java.util.Locale
  * viaja como un único fichero.
  */
 class LocalSaveSync(
-    private val webdav: WebDavClient,
+    private val cloud: SaveCloud,
     private val provider: Provider,
 ) {
 
@@ -85,7 +86,7 @@ class LocalSaveSync(
                 if (saves.isEmpty()) continue
 
                 val dir = remoteDir(game.platformSlug, game.title)
-                val remote = webdav.listFiles(dir).getOrNull()
+                val remote = cloud.listFiles(dir).getOrNull()
                 if (remote == null) {
                     messages += "${game.title}: no se pudo listar el servidor WebDAV"
                     continue
@@ -97,13 +98,13 @@ class LocalSaveSync(
                     val remoteEntry = remoteByName[save.fileName]
                     when {
                         remoteEntry == null -> {
-                            webdav.uploadFile("$dir/${save.fileName}", artifact.readBytes()).getOrThrow()
+                            cloud.uploadFile("$dir/${save.fileName}", artifact.readBytes()).getOrThrow()
                             uploaded++
                         }
                         remoteNewer(remoteEntry, save.lastModified) -> {
                             // El remoto está más nuevo: descargar y sustituir el local
                             // (copia de seguridad antes de pisar).
-                            val bytes = webdav.downloadFile("$dir/${save.fileName}").getOrThrow()
+                            val bytes = cloud.downloadFile("$dir/${save.fileName}").getOrThrow()
                             provider.backup(game.id, save.fileName, save.file)
                             applyDownloaded(handler, bytes, game, save.fileName)
                             downloaded++
@@ -112,7 +113,7 @@ class LocalSaveSync(
                             )
                         }
                         localNewer(remoteEntry, save.lastModified) -> {
-                            webdav.uploadFile("$dir/${save.fileName}", artifact.readBytes()).getOrThrow()
+                            cloud.uploadFile("$dir/${save.fileName}", artifact.readBytes()).getOrThrow()
                             uploaded++
                             conflicts++
                             provider.notify(
@@ -128,7 +129,7 @@ class LocalSaveSync(
                 val localNames = saves.map { it.fileName }.toSet()
                 for (entry in remoteByName.values) {
                     if (entry.name in localNames) continue
-                    val bytes = webdav.downloadFile("$dir/${entry.name}").getOrThrow()
+                    val bytes = cloud.downloadFile("$dir/${entry.name}").getOrThrow()
                     applyDownloaded(handler, bytes, game, entry.name)
                     downloaded++
                     provider.notify("${game.title}: restaurado ${entry.name} (solo existía en el servidor)")
@@ -165,13 +166,13 @@ class LocalSaveSync(
         }
     }
 
-    private fun remoteNewer(entry: com.davidadrianrg.atril.core.sync.webdav.WebDavEntry, localMtime: Long): Boolean {
-        val remoteMs = entry.httpDateMillis() ?: return false
+    private fun remoteNewer(entry: CloudEntry, localMtime: Long): Boolean {
+        val remoteMs = entry.lastModifiedMs ?: return false
         return remoteMs > localMtime + CLOCK_TOLERANCE_MS
     }
 
-    private fun localNewer(entry: com.davidadrianrg.atril.core.sync.webdav.WebDavEntry, localMtime: Long): Boolean {
-        val remoteMs = entry.httpDateMillis() ?: return true
+    private fun localNewer(entry: CloudEntry, localMtime: Long): Boolean {
+        val remoteMs = entry.lastModifiedMs ?: return true
         return localMtime > remoteMs + CLOCK_TOLERANCE_MS
     }
 
@@ -190,8 +191,8 @@ class LocalSaveSync(
             .trimEnd('.')
             .ifBlank { "juego" }
 
-        private fun com.davidadrianrg.atril.core.sync.webdav.WebDavEntry.httpDateMillis(): Long? {
-            val raw = lastModifiedHttp ?: return null
+        internal fun parseHttpDate(raw: String?): Long? {
+            raw ?: return null
             return try {
                 ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
             } catch (_: DateTimeParseException) {

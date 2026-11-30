@@ -294,6 +294,36 @@ class ConfigViewModel(
      * cancela cualquier trabajo de sync encolado; al reactivar restaura el
      * periodo configurado si existía.
      */
+    // ── Saves locales: WebDAV / Google Drive ────────────────────────────
+    val saveCloudProvider: StateFlow<String> = settingsRepository.saveCloudProvider
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "webdav")
+    val driveAccount: StateFlow<String> = settingsRepository.driveAccount
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setSaveCloudProvider(provider: String) {
+        viewModelScope.launch { settingsRepository.setSaveCloudProvider(provider) }
+    }
+
+    fun setDriveAccount(account: String) {
+        viewModelScope.launch {
+            settingsRepository.setDriveAccount(account)
+            if (account.isNotBlank()) {
+                settingsRepository.setSaveCloudProvider(
+                    com.davidadrianrg.atril.data.sync.SaveCloudFactory.PROVIDER_DRIVE,
+                )
+            }
+        }
+    }
+
+    fun disconnectDrive() {
+        viewModelScope.launch {
+            settingsRepository.setDriveAccount("")
+            settingsRepository.setSaveCloudProvider(
+                com.davidadrianrg.atril.data.sync.SaveCloudFactory.PROVIDER_WEBDAV,
+            )
+        }
+    }
+
     // ── Saves locales vía WebDAV ────────────────────────────────────────
     val webdavUrl: StateFlow<String> = settingsRepository.webdavUrl.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val webdavUser: StateFlow<String> = settingsRepository.webdavUser.stateIn(viewModelScope, SharingStarted.Eagerly, "")

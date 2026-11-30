@@ -52,6 +52,8 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     val webdavEnabled: Flow<Boolean> = dataStore.webdavEnabled
     val webdavLastSync: Flow<String> = dataStore.webdavLastSync
     val saveBackupKeep: Flow<Int> = dataStore.saveBackupKeep
+    val saveCloudProvider: Flow<String> = dataStore.saveCloudProvider
+    val driveAccount: Flow<String> = dataStore.driveAccount
     val launcherBackground: Flow<String> = dataStore.launcherBackground
     val launcherBlur: Flow<Float> = dataStore.launcherBlur
     val scraperCredentials = dataStore.scraperCredentials
@@ -71,6 +73,11 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     suspend fun setWebDavLastSync(summary: String) = dataStore.setWebDavLastSync(summary)
 
     suspend fun setSaveBackupKeep(n: Int) = dataStore.setSaveBackupKeep(n)
+
+    suspend fun setSaveCloudProvider(provider: String) = dataStore.setSaveCloudProvider(provider)
+    suspend fun setDriveAccount(account: String) = dataStore.setDriveAccount(account)
+    fun getSaveCloudProviderBlocking(): String = dataStore.getSaveCloudProviderBlocking()
+    fun getDriveAccountBlocking(): String = dataStore.getDriveAccountBlocking()
     fun getWebDavUrlBlocking(): String = dataStore.getWebDavUrlBlocking()
     fun getWebDavUserBlocking(): String = dataStore.getWebDavUserBlocking()
     fun getWebDavPassBlocking(): String = dataStore.getWebDavPassBlocking()

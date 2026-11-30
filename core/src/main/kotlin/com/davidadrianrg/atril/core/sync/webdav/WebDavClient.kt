@@ -23,7 +23,7 @@ class WebDavClient(
     baseUrl: String,
     private val username: String,
     private val password: String,
-) {
+) : com.davidadrianrg.atril.core.sync.cloud.SaveCloud {
     /** Base normalizada con `/` final: `https://host/remote.php/dav/files/user/AtrilSaves/`. */
     private val base = baseUrl.trim().trimEnd('/') + "/"
 
@@ -34,7 +34,7 @@ class WebDavClient(
         .build()
 
     /** `PROPFIND` profundidad 0 sobre la base: 207 = carpeta accesible. */
-    fun testConnection(): Result<String> = runCatching {
+    override fun testConnection(): Result<String> = runCatching {
         val response = propfind(base, depth = 0)
         response.use {
             check(it.code == 207 || it.code == 200) { "HTTP ${it.code}" }
@@ -46,12 +46,19 @@ class WebDavClient(
      * Lista los ficheros de una carpeta remota (PROPFIND depth 1).
      * Devuelve vacío si la carpeta no existe todavía (404): el sync la crea.
      */
-    fun listFiles(dirPath: String): Result<List<WebDavEntry>> = runCatching {
+    override fun listFiles(dirPath: String): Result<List<com.davidadrianrg.atril.core.sync.cloud.CloudEntry>> =
+        runCatching {
         val url = base + dirPath.trimStart('/').trimEnd('/') + "/"
         val response = propfind(url, depth = 1)
         response.use {
             when (it.code) {
-                207, 200 -> parseMultistatus(it.body?.bytes() ?: ByteArray(0), url)
+                207, 200 -> parseMultistatus(it.body?.bytes() ?: ByteArray(0), url).map { e ->
+                    com.davidadrianrg.atril.core.sync.cloud.CloudEntry(
+                        name = e.name,
+                        sizeBytes = e.sizeBytes,
+                        lastModifiedMs = com.davidadrianrg.atril.core.sync.localsave.LocalSaveSync.parseHttpDate(e.lastModifiedHttp),
+                    )
+                }
                 404 -> emptyList()
                 else -> error("HTTP ${it.code}")
             }
@@ -59,7 +66,7 @@ class WebDavClient(
     }
 
     /** Sube (PUT) un fichero; crea las carpetas intermedias si faltan. */
-    fun uploadFile(path: String, bytes: ByteArray): Result<Unit> = runCatching {
+    override fun uploadFile(path: String, bytes: ByteArray): Result<Unit> = runCatching {
         mkcolRecursive(path.substringBeforeLast('/')).getOrThrow()
         val url = base + path.trimStart('/')
         val request = Request.Builder()
@@ -75,7 +82,7 @@ class WebDavClient(
     }
 
     /** Descarga (GET) un fichero remoto. Falla con el código HTTP si no está. */
-    fun downloadFile(path: String): Result<ByteArray> = runCatching {
+    override fun downloadFile(path: String): Result<ByteArray> = runCatching {
         val url = base + path.trimStart('/')
         val request = Request.Builder()
             .url(url)
@@ -185,14 +192,18 @@ data class WebDavEntry(
 internal fun parseMultistatus(xml: ByteArray, requestUrl: String): List<WebDavEntry> {
     val doc = try {
         val factory = DocumentBuilderFactory.newInstance()
-        factory.setNamespaceAware(false)
+        // Namespace-aware: los servidores WebDAV (Nextcloud, Hugo, Apache)
+        // devuelven <D:response>/<d:propstat>; sin esto getElementsByTagNameNS
+        // no ve los nodos y la carpeta parecería siempre vacía.
+        factory.setNamespaceAware(true)
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         factory.newDocumentBuilder().parse(ByteArrayInputStream(xml))
     } catch (_: Exception) {
         return emptyList()
     }
     val entries = mutableListOf<WebDavEntry>()
     val requestHref = requestUrl.trimEnd('/')
-    val responses = doc.getElementsByTagName("response")
+    val responses = doc.getElementsByTagNameNS("*", "response")
     for (i in 0 until responses.length) {
         val node = responses.item(i) ?: continue
         val href = node.textContentOf("href")?.takeIf { it.isNotBlank() } ?: continue
@@ -219,6 +230,10 @@ private fun org.w3c.dom.Node.textContentOf(tag: String): String? {
 }
 
 private fun org.w3c.dom.Node.descendantText(tag: String): String? {
+    if (nodeType == org.w3c.dom.Node.ELEMENT_NODE) {
+        val owned = (this as? org.w3c.dom.Element)?.getElementsByTagNameNS("*", tag)
+        owned?.item(0)?.textContent?.let { return it }
+    }
     val children = childNodes
     for (i in 0 until children.length) {
         val child = children.item(i) ?: continue
