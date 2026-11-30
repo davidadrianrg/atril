@@ -178,11 +178,6 @@ fun SyncScreen() {
             // -- Estado actual
             item { StatusCard(syncState, lastTimestamp, lastSummary, onCancel = viewModel::cancelSync, onRetry = viewModel::triggerSync) }
 
-            // -- Historial de sincronización
-            item(key = "history_section") {
-                HistorySection(history = history, onClear = viewModel::clearHistory)
-            }
-
             // -- Saves de juegos locales (WebDAV)
             if (webdavEnabled) {
                 item(key = "webdav_section") {
@@ -203,11 +198,18 @@ fun SyncScreen() {
                 }
             }
 
-            // -- Fallidos del último sync (detalle de qué y por qué)
+            // -- Fallidos del último sync (detalle + salida del error)
             if (failedOps.isNotEmpty()) {
                 item(key = "failures_section") {
-                    FailedOpsSection(failedOps)
+                    FailedOpsSection(failedOps) { romId, fileName, resolution ->
+                        viewModel.resolveConflict(romId, fileName, resolution)
+                    }
                 }
+            }
+
+            // -- Historial de sincronización
+            item(key = "history_section") {
+                HistorySection(history = history, onClear = viewModel::clearHistory)
             }
 
             // -- Ruta base RetroArch
@@ -794,7 +796,10 @@ private fun SyncSection(
  * de qué juego y por qué falló (subida o descarga).
  */
 @Composable
-private fun FailedOpsSection(failures: List<FailedOpInfo>) {
+private fun FailedOpsSection(
+    failures: List<FailedOpInfo>,
+    onRetry: (romId: Int, fileName: String, resolution: String) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -847,6 +852,21 @@ private fun FailedOpsSection(failures: List<FailedOpInfo>) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Salida clara del error: subir la copia local o traer la
+                    // del servidor, sin esperar al próximo ciclo.
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { onRetry(failure.romId, failure.fileName, "local") },
+                        ) {
+                            Text(tr("saves.conflicts.keep_local"), maxLines = 1)
+                        }
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { onRetry(failure.romId, failure.fileName, "server") },
+                        ) {
+                            Text(tr("saves.conflicts.keep_server"), maxLines = 1)
+                        }
+                    }
                 }
             }
         }

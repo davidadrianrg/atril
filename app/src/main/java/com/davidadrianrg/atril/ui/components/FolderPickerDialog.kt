@@ -75,6 +75,8 @@ fun FolderPickerDialog(
     initialPath: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    /** true = tocar un fichero lo selecciona directamente (save concreto). */
+    selectFiles: Boolean = false,
 ) {
     val context = LocalContext.current
     var refreshTick by remember { mutableStateOf(0) }
@@ -130,7 +132,7 @@ fun FolderPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("common.select_folder")) },
+        title = { Text(tr(if (selectFiles) "android.folder.select_file" else "common.select_folder")) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -242,10 +244,10 @@ fun FolderPickerDialog(
                             onClick = { currentDir = dir },
                         )
                     }
-                    // Ficheros visibles (no navegables) para poder comprobar el
-                    // contenido real de la carpeta, igual que hace ZArchiver.
+                    // Ficheros visibles para comprobar el contenido; con
+                    // [selectFiles] tocar uno lo selecciona (save concreto).
                     items(files, key = { "f:${it.path}" }) { file ->
-                        FileRow(name = file.name)
+                        FileRow(name = file.name, onClick = if (selectFiles) { { onSelect(file.path) } } else null)
                     }
                     if (listing != null && subDirs.isEmpty() && files.isEmpty()) {
                         item {
@@ -298,12 +300,13 @@ private fun FolderRow(
     }
 }
 
-/** Fila de fichero: visible pero no navegable (el diálogo selecciona carpetas). */
+/** Fila de fichero: navegable no; con onClick lo selecciona (save concreto). */
 @Composable
-private fun FileRow(name: String) {
+private fun FileRow(name: String, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(enabled = onClick != null, onClick = { onClick?.invoke() })
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

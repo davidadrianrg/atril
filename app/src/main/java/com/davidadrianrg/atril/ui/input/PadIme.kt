@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
  */
 fun Modifier.dpadIme(): Modifier = composed {
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     this
         .onFocusChanged { state ->
             if (state.isFocused && PadEvents.padNavigationActive) {
@@ -31,12 +32,26 @@ fun Modifier.dpadIme(): Modifier = composed {
         }
         .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (ev.key) {
-                Key.Enter, Key.DirectionCenter, Key.ButtonA -> {
-                    keyboard?.show()
-                    false // el TextField procesa Enter normalmente
+            // En modo mando, Arriba/Abajo salen del campo (el cursor de texto
+            // NO debe atraparlas): si no, el foco queda "pegado" al TextField.
+            if (PadEvents.padNavigationActive) {
+                when (ev.key) {
+                    Key.DirectionDown -> {
+                        focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+                        true
+                    }
+                    Key.Enter, Key.DirectionCenter, Key.ButtonA -> {
+                        keyboard?.show()
+                        false
+                    }
+                    else -> false
                 }
-                else -> false
+            } else {
+                false
             }
         }
 }

@@ -351,6 +351,7 @@ internal fun rememberLauncherDetailControls(
 @Composable
 internal fun LauncherControlsSection(controls: LauncherDetailControls) {
     var showSavesPicker by remember { mutableStateOf(false) }
+    var savedFeedback by remember { mutableStateOf(false) }
     var savesDraft by remember(controls.savesPathOverride) {
         mutableStateOf(controls.savesPathOverride?.takeIf { it.isNotBlank() } ?: controls.platformSavesPath)
     }
@@ -380,12 +381,21 @@ internal fun LauncherControlsSection(controls: LauncherDetailControls) {
                         Button(
                             onClick = {
                                 controls.onSavesPathOverrideChange(savesDraft.trim().ifBlank { null })
+                                savedFeedback = true
                             },
                         ) { Text(tr("common.save")) }
                         TextButton(onClick = {
                             savesDraft = controls.platformSavesPath
+                            savedFeedback = false
                             controls.onSavesPathOverrideChange(null)
                         }) { Text(tr("launcher.saves.reset")) }
+                    }
+                    if (savedFeedback) {
+                        Text(
+                            tr("launcher.saves.saved"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             }
@@ -534,7 +544,9 @@ internal fun LauncherControlsSection(controls: LauncherDetailControls) {
             onSelect = { path ->
                 savesDraft = path
                 showSavesPicker = false
+                controls.onSavesPathOverrideChange(path)
             },
+            selectFiles = true,
         )
     }
     }
