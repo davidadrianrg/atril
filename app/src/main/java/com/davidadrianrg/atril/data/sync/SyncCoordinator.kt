@@ -63,6 +63,15 @@ class SyncCoordinator(
             SavePathAccess.stage(basePath, File(cacheDir, "save_stage"), appContext)
         }.dir.path
 
+    /**
+     * Override por juego que apunta a UN FICHERO concreto (no a una carpeta):
+     * p. ej. el .sav de un juego de Windows/PC. El sync usa ese fichero como
+     * única partida del juego, con el nombre del fichero tal cual en RomM
+     * (dos dispositivos deben apuntar al mismo nombre para encontrarse).
+     */
+    private fun fileOverrideOf(rom: com.davidadrianrg.atril.data.local.entity.DownloadedRomEntity): File? =
+        rom.savesPathOverride?.takeIf { it.isNotBlank() }?.let { File(it).takeIf { f -> f.isFile } }
+
     /** Copia staged de vuelta a la ruta real (la staged se conserva para el resto de la corrida). */
     private fun commitStaged(basePath: String) {
         stagedPaths[basePath]?.let { SavePathAccess.commit(it, appContext) }
@@ -135,7 +144,10 @@ class SyncCoordinator(
             // último sync, saltarse el zipeo+hash completo de este ROM. ──
             val cachedFp = syncedHashStore?.getFingerprint(rom.romId)
             if (cachedFp != null) {
-                val currentFp = handler.savesFingerprint(
+                // Fichero concreto (override a un .sav suelto): huella por tamaño+mtime.
+                val currentFp = fileOverrideOf(rom)?.let { f ->
+                    "1:${f.lastModified()}:${f.length()}"
+                } ?: handler.savesFingerprint(
                     romId = rom.romId,
                     romFileName = rom.fileName,
                     platformSlug = rom.platformSlug,
@@ -148,13 +160,28 @@ class SyncCoordinator(
                 }
             }
 
-            val saves = handler.findSaves(
-                romId = rom.romId,
-                romFileName = rom.fileName,
-                platformSlug = rom.platformSlug,
-                savesBasePath = effectiveBasePath,
-                romLocalPath = rom.localPath,
-            )
+            val fileOverride = fileOverrideOf(rom)
+            val saves = if (fileOverride != null) {
+                // Fichero concreto: única partida del juego, con el nombre del
+                // fichero tal cual en RomM.
+                listOf(
+                    com.davidadrianrg.atril.core.sync.platform.LocalSave(
+                        romId = rom.romId,
+                        fileName = fileOverride.name,
+                        file = fileOverride,
+                        lastModified = fileOverride.lastModified(),
+                        sha1 = "",
+                    ),
+                )
+            } else {
+                handler.findSaves(
+                    romId = rom.romId,
+                    romFileName = rom.fileName,
+                    platformSlug = rom.platformSlug,
+                    savesBasePath = effectiveBasePath,
+                    romLocalPath = rom.localPath,
+                )
+            }
             if (saves.isNotEmpty()) {
                 localSavesMap[rom.romId] = saves
             }
@@ -793,12 +820,46 @@ class SyncCoordinator(
         savesBasePath: String,
         handler: SaveHandler,
         expectedHash: String?,
-    ): Boolean = com.davidadrianrg.atril.core.sync.SyncTransfers.download(
-        api = api, saveId = saveId, deviceId = deviceId, romId = rom.romId,
-        romFileName = rom.fileName, platformSlug = rom.platformSlug, fileName = fileName,
-        savesBasePath = savesBasePath, handler = handler, cacheDir = cacheDir,
-        expectedHash = expectedHash, log = { Log.w(TAG, it) },
-    )
+    ): Boolean {
+        // Override a fichero concreto: el save descargado va DIRECTO a ese
+        // fichero (con copia de seguridad previa), sin pasar por el handler
+        // de la plataforma (que lo colocaría en su carpeta por defecto).
+        val overrideFile = fileOverrideOf(rom)
+        if (overrideFile != null) {
+            return runCatching {
+                val body = api.downloadSave(saveId, deviceId)
+                val temp = File(cacheDir, "file_override_${rom.romId}.tmp")
+                try {
+                    body.byteStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    expectedHash?.let { expected ->
+                        val local = com.davidadrianrg.atril.core.sync.SyncIntegrity
+                            .contentHash(temp)
+                        if (!local.equals(expected, ignoreCase = true)) {
+                            error(tr("android.downloads.error_corrupt"))
+                        }
+                    }
+                    backupManager?.backup(rom.romId, overrideFile.name, overrideFile)
+                    java.nio.file.Files.move(
+                        temp.toPath(),
+                        overrideFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } finally {
+                    temp.delete()
+                }
+                true
+            }.getOrElse { e ->
+                Log.w(TAG, "Download to file override failed: ${e.message}")
+                false
+            }
+        }
+        return com.davidadrianrg.atril.core.sync.SyncTransfers.download(
+            api = api, saveId = saveId, deviceId = deviceId, romId = rom.romId,
+            romFileName = rom.fileName, platformSlug = rom.platformSlug, fileName = fileName,
+            savesBasePath = savesBasePath, handler = handler, cacheDir = cacheDir,
+            expectedHash = expectedHash, log = { Log.w(TAG, it) },
+        )
+    }
 
     private fun buildResultMessage(
         completed: Int,
