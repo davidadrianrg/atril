@@ -1,6 +1,14 @@
 package com.davidadrianrg.atril.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -148,14 +157,65 @@ fun AppsScreen(compact: Boolean = false) {
                     filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(tr("apps.empty"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = if (compact) 104.dp else 120.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(filtered, key = { it.packageName }) { app ->
+                    else -> {
+                        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                        var selected by remember(filtered.size) { mutableStateOf(0) }
+                        val appsFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            runCatching { appsFocus.requestFocus() }
+                        }
+                        // Flechas → mover la selección por filas/columnas reales.
+                        androidx.compose.runtime.LaunchedEffect(selected) {
+                            gridState.animateScrollToItem(selected)
+                        }
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .fillMaxSize()
+                                .focusRequester(appsFocus)
+                                .focusable()
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                                        return@onPreviewKeyEvent false
+                                    }
+                                    val cols = gridColumns(gridState)
+                                    when (ev.key) {
+                                        androidx.compose.ui.input.key.Key.Enter,
+                                        androidx.compose.ui.input.key.Key.DirectionCenter -> {
+                                            filtered.getOrNull(selected)?.let { app ->
+                                                val intent = context.packageManager
+                                                    .getLaunchIntentForPackage(app.packageName)
+                                                if (intent != null) {
+                                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    runCatching { context.startActivity(intent) }
+                                                }
+                                            }
+                                            true
+                                        }
+                                        else -> {
+                                            val next = when (ev.key) {
+                                                androidx.compose.ui.input.key.Key.DirectionDown -> selected + cols
+                                                androidx.compose.ui.input.key.Key.DirectionUp -> selected - cols
+                                                androidx.compose.ui.input.key.Key.DirectionLeft -> selected - 1
+                                                androidx.compose.ui.input.key.Key.DirectionRight -> selected + 1
+                                                else -> return@onPreviewKeyEvent false
+                                            }
+                                            if (next in filtered.indices && next != selected) selected = next
+                                            true
+                                        }
+                                    }
+                                },
+                        ) {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Adaptive(minSize = if (compact) 104.dp else 120.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                        itemsIndexed(filtered, key = { _, it -> it.packageName }) { index, app ->
                             AppTile(
+                                index = index,
+                                selected = index == selected,
                                 app = app,
                                 onClick = {
                                     val intent = context.packageManager
@@ -172,6 +232,8 @@ fun AppsScreen(compact: Boolean = false) {
                                 },
                                 onLongClick = { pendingAdd = app },
                             )
+                        }
+                        }
                         }
                     }
                 }
@@ -209,10 +271,22 @@ private fun AppTile(
     app: InstalledApp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    index: Int = 0,
+    selected: Boolean = false,
 ) {
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (selected) {
+                    Modifier
+                        .border(
+                            3.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(18.dp),
+                        )
+                } else Modifier,
+            )
             .focusRing(RoundedCornerShape(18.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -238,4 +312,12 @@ private fun AppTile(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** Columnas visibles reales de la rejilla (Adaptive cambia con el ancho). */
+private fun gridColumns(state: androidx.compose.foundation.lazy.grid.LazyGridState): Int {
+    val info = state.layoutInfo.visibleItemsInfo
+    if (info.isEmpty()) return 1
+    val firstY = info.first().offset.y
+    return info.count { it.offset.y == firstY }.coerceAtLeast(1)
 }

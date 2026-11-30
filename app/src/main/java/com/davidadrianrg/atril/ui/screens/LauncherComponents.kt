@@ -17,6 +17,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -801,6 +802,7 @@ internal fun LauncherPill(label: String, selected: Boolean, onClick: () -> Unit)
  * En horizontal entra por la izquierda; en vertical sube desde abajo (al
  * alcance del pulgar). Se cierra tocando fuera, con el botón o con Atrás.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LauncherMenuOverlay(
     visible: Boolean,
@@ -839,6 +841,18 @@ internal fun LauncherMenuOverlay(
             items.indexOfFirst { it.route == currentRoute }.takeIf { it >= 0 } ?: 0
         } else {
             -1
+        }
+    }
+    // Un requester por entrada: al bajar con el mando, la lista se desplaza
+    // sola para que la opción enfocada nunca quede fuera de la pantalla.
+    val bringRequests = remember(items.size) {
+        androidx.compose.runtime.mutableStateListOf<androidx.compose.foundation.relocation.BringIntoViewRequester>().apply {
+            repeat(items.size) { add(androidx.compose.foundation.relocation.BringIntoViewRequester()) }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(focusedIndex, visible) {
+        if (visible && focusedIndex in items.indices) {
+            bringRequests.getOrNull(focusedIndex)?.bringIntoView()
         }
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
@@ -926,6 +940,7 @@ internal fun LauncherMenuOverlay(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 58.dp)
+                            .bringIntoViewRequester(bringRequests.getOrNull(index) ?: bringRequests.first())
                             .focusRing()
                             .clip(RoundedCornerShape(16.dp))
                             .background(

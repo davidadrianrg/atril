@@ -834,22 +834,18 @@ fun PlayScreen(
                         }
                     }
 
-                // Leyenda del mando en el flujo: nunca se solapa con el texto
-                // del juego (Android · Local, etc.).
-                if (visibleItems.isNotEmpty()) {
-                    // En horizontal la leyenda comparte fila con la línea de
-                    // información (UX1); en vertical la ficha va arriba.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 6.dp, start = if (landscape) 24.dp else 0.dp, end = if (landscape) 16.dp else 0.dp),
-                        horizontalArrangement = if (landscape) Arrangement.spacedBy(16.dp) else Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                    if (landscape) {
-                        val infoItem = current
-                        if (infoItem != null) {
-                            val lastPlayedAt = playStats.statsOf(infoItem).lastPlayedAt
+                // Línea de información del juego en horizontal (la leyenda de
+                // botones se quitó: quedaba fea en una esquina).
+                if (landscape && visibleItems.isNotEmpty()) {
+                    val infoItem = current
+                    if (infoItem != null) {
+                        val lastPlayedAt = playStats.statsOf(infoItem).lastPlayedAt
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 6.dp, start = 24.dp, end = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             LauncherInfoStrip(
                                 title = infoItem.rom.name,
                                 metadata = infoItem.rom.metadataLine(infoItem.platformLabel),
@@ -859,40 +855,8 @@ fun PlayScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
                     }
-                    PadLegendBar(
-                modifier = if (landscape) Modifier.weight(1f, fill = false) else Modifier,
-                onPlay = { current?.let { play(it) } },
-                onSearch = { showSearch = true },
-                onMenu = { menuOpen = true },
-                onBack = {
-                    when {
-                        insertion != null -> launchJob?.cancel()
-                        menuOpen -> menuOpen = false
-                        selectedRomId != null -> selectedRomId = null
-                        // Nada abierto: mismo comportamiento que el botón Atrás.
-                        else -> (context as? androidx.activity.ComponentActivity)
-                            ?.onBackPressedDispatcher?.onBackPressed()
-                    }
-                },
-                onFavorite = {
-                    current?.let { item ->
-                        val wasFavorite = playStats.statsOf(item).favorite
-                        viewModel.toggleFavorite(item)
-                        notify(
-                            tr(
-                                if (wasFavorite) "launcher.favorite.removed"
-                                else "launcher.favorite.added",
-                            ),
-                        )
-                    }
-                },
-                onDetails = { current?.let { selectedRomId = it.rom.id } },
-            )
-                            }
                 }
                 }
             }

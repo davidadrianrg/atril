@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
@@ -906,10 +907,19 @@ fun LibraryScreen(onOpenDownloads: () -> Unit = {}) {
                 // tarjeta de forma permanente (D8/AC7).
                 Box(Modifier.fillMaxSize()) {
                     when (viewPrefs.viewMode) {
-                        LibraryViewMode.GRID ->
+                        LibraryViewMode.GRID -> {
                 // Rejilla por filas, no escalonada: el ancho de las columnas difiere en 1 px por
                 // redondeo y una escalonada colocaría cada tarjeta en la columna más corta,
                 // desordenando la fila siguiente.
+                var gridSelected by remember(filteredRoms.size) { mutableStateOf(0) }
+                androidx.compose.runtime.LaunchedEffect(gridSelected) {
+                    runCatching { gridState.animateScrollToItem(gridSelected) }
+                }
+                // Al entrar en la pestaña, el foco va a la rejilla: sin esto el
+                // mando se queda en la cabecera y las flechas no llegan a los juegos.
+                androidx.compose.runtime.LaunchedEffect(filteredRoms.isNotEmpty()) {
+                    if (filteredRoms.isNotEmpty()) runCatching { gridFocus.requestFocus() }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = gridCardSize),
                     state = gridState,
@@ -919,6 +929,40 @@ fun LibraryScreen(onOpenDownloads: () -> Unit = {}) {
                         // barra con Arriba (la búsqueda de foco no llega).
                         .focusRequester(gridFocus)
                         .focusable()
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val cols = run {
+                                val info = gridState.layoutInfo.visibleItemsInfo
+                                if (info.isEmpty()) 1 else {
+                                    val y = info.first().offset.y
+                                    info.count { it.offset.y == y }.coerceAtLeast(1)
+                                }
+                            }
+                            when (ev.key) {
+                                Key.Enter, Key.DirectionCenter -> {
+                                    filteredRoms.getOrNull(gridSelected)?.let { selectedRom = it.rom }
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    val next = gridSelected + cols
+                                    if (next in filteredRoms.indices) { gridSelected = next; true }
+                                    else false // deja pasar al resto (barra alfabética)
+                                }
+                                Key.DirectionUp -> {
+                                    val next = gridSelected - cols
+                                    if (next in filteredRoms.indices) { gridSelected = next; true } else false
+                                }
+                                Key.DirectionLeft -> {
+                                    val next = gridSelected - 1
+                                    if (next in filteredRoms.indices) { gridSelected = next; true } else false
+                                }
+                                Key.DirectionRight -> {
+                                    val next = gridSelected + 1
+                                    if (next in filteredRoms.indices) { gridSelected = next; true } else false
+                                }
+                                else -> false
+                            }
+                        }
                         .onFocusChanged {
                             listFocused = it.hasFocus
                             gridContainerFocused = it.isFocused
@@ -931,14 +975,26 @@ fun LibraryScreen(onOpenDownloads: () -> Unit = {}) {
                         end = if (letterBarVisible) LETTER_BAR_TRAILING_INSET else 0.dp,
                     ),
                 ) {
-                    items(filteredRoms, key = { it.rom.id }) { romStatus ->
-                        RomCard(
-                            romWithStatus = romStatus,
-                            favorite = PlayStatsLogic.aggregate(romStatus.groupRomIds + romStatus.rom.id, playStats).favorite,
-                            coverStyle = viewPrefs.coverStyle,
-                            onDownload = { startDownload(romStatus.rom) },
-                            onLongPress = { selectedRom = romStatus.rom },
-                        )
+                    itemsIndexed(filteredRoms, key = { _, it -> it.rom.id }) { index, romStatus ->
+                        Box(
+                            Modifier.then(
+                                if (index == gridSelected) {
+                                    Modifier.border(
+                                        3.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        RoundedCornerShape(16.dp),
+                                    )
+                                } else Modifier,
+                            ),
+                        ) {
+                            RomCard(
+                                romWithStatus = romStatus,
+                                favorite = PlayStatsLogic.aggregate(romStatus.groupRomIds + romStatus.rom.id, playStats).favorite,
+                                coverStyle = viewPrefs.coverStyle,
+                                onDownload = { startDownload(romStatus.rom) },
+                                onLongPress = { selectedRom = romStatus.rom },
+                            )
+                        }
                     }
                     // Loading more footer
                     if (isLoadingMore) {
@@ -953,6 +1009,7 @@ fun LibraryScreen(onOpenDownloads: () -> Unit = {}) {
                             }
                         }
                     }
+                }
                 }
                     LibraryViewMode.COVER_FLOW -> LibraryCoverFlow(
                         items = filteredRoms,
