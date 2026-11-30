@@ -818,19 +818,61 @@ fun ConfigScreen(
                 // ── Saves locales: WebDAV o Google Drive ───────────────
                 val cloudProvider by viewModel.saveCloudProvider.collectAsState()
                 val driveAccount by viewModel.driveAccount.collectAsState()
-                val driveSignIn = androidx.activity.compose.rememberLauncherForActivityResult(
+                var showDriveAccounts by remember { mutableStateOf(false) }
+                var driveMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+                var pendingDriveEmail by remember { mutableStateOf<String?>(null) }
+                var driveConsentDone by remember { mutableStateOf(false) }
+                val driveConsent = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
-                ) { result ->
-                    val task = com.google.android.gms.auth.api.signin.GoogleSignIn
-                        .getSignedInAccountFromIntent(result.data)
-                    val account = try {
-                        task.getResult(com.google.android.gms.common.api.ApiException::class.java)
-                    } catch (_: Exception) {
-                        null
+                ) { driveConsentDone = true }
+                val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
+                val connectDrive: (String) -> Unit = { email ->
+                    cloudScope.launch {
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                com.google.android.gms.auth.GoogleAuthUtil.getToken(
+                                    context.applicationContext,
+                                    android.accounts.Account(email, "com.google"),
+                                    "oauth2:https://www.googleapis.com/auth/drive.file",
+                                )
+                            }.recoverCatching { e ->
+                                // Primer consentimiento: abrir el diálogo de Google
+                                // y pedir el token de nuevo al volver.
+                                val rec = e as? com.google.android.gms.auth.UserRecoverableAuthException
+                                if (rec != null) {
+                                    pendingDriveEmail = email
+                                    driveConsent.launch(rec.intent!!)
+                                    error("consent_required")
+                                } else {
+                                    throw e
+                                }
+                            }
+                        }
+                        result.fold(
+                            { token ->
+                                if (token != null && token != "consent_required") viewModel.setDriveAccount(email)
+                            },
+                            { e ->
+                                if (e.message != "consent_required") {
+                                    driveMsg = false to (e.message ?: "")
+                                }
+                            },
+                        )
                     }
-                    if (account != null && account.email != null) {
-                        viewModel.setDriveAccount(account.email!!)
+                }
+                androidx.compose.runtime.LaunchedEffect(driveConsentDone) {
+                    if (driveConsentDone) {
+                        driveConsentDone = false
+                        pendingDriveEmail?.let { email ->
+                            pendingDriveEmail = null
+                            connectDrive(email)
+                        }
                     }
+                }
+                val driveAccounts = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    if (granted) showDriveAccounts = true
                 }
                 SettingsSection(
                     icon = Icons.Outlined.CloudSync,
@@ -857,6 +899,23 @@ fun ConfigScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
                 if (cloudProvider == "drive") {
+                if (showDriveAccounts) {
+                    DriveAccountPicker(
+                        onPick = { email ->
+                            showDriveAccounts = false
+                            connectDrive(email)
+                        },
+                        onDismiss = { showDriveAccounts = false },
+                    )
+                }
+                driveMsg?.let { (ok, msg) ->
+                    Text(
+                        if (ok) tr("config.cloud.drive_connected") else tr("config.cloud.drive_error", msg),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+                }
                 SettingsSection(
                     icon = Icons.Outlined.CloudSync,
                     title = tr("config.cloud.drive_account"),
@@ -882,20 +941,15 @@ fun ConfigScreen(
                     } else {
                         Button(
                             onClick = {
-                                val options = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
-                                    com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN,
-                                )
-                                    .requestEmail()
-                                    .requestScopes(
-                                        com.google.android.gms.common.api.Scope(
-                                            "https://www.googleapis.com/auth/drive.file",
-                                        ),
-                                    )
-                                    .build()
-                                driveSignIn.launch(
-                                    com.google.android.gms.auth.api.signin.GoogleSignIn
-                                        .getClient(context, options).signInIntent,
-                                )
+                                // GET_ACCOUNTS es runtime: pedirlo antes de listar.
+                                if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context, android.Manifest.permission.GET_ACCOUNTS,
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    showDriveAccounts = true
+                                } else {
+                                    driveAccounts.launch(android.Manifest.permission.GET_ACCOUNTS)
+                                }
                             },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) {
@@ -1715,4 +1769,38 @@ private fun SettingsCategoryBar(selected: SettingsCategory, onSelect: (SettingsC
             )
         }
     }
+}
+
+/** Diálogo de selección de cuenta Google (cuentas del dispositivo). */
+@Composable
+private fun DriveAccountPicker(
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val accounts = remember {
+        runCatching {
+            android.accounts.AccountManager.get(context)
+                .getAccountsByType("com.google")
+                .map { it.name }
+        }.getOrDefault(emptyList())
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("config.cloud.drive_account")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (accounts.isEmpty()) {
+                    Text(tr("config.cloud.no_accounts"))
+                }
+                accounts.forEach { email ->
+                    OutlinedButton(
+                        onClick = { onPick(email) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(email) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("common.cancel")) } },
+    )
 }
