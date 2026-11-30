@@ -87,6 +87,7 @@ class SaveSyncWorker(
 
         val result = coordinator.runSync()
         runLocalSaveSync(dataStore, database)
+        recordHistory(dataStore, result)
 
         if (result.isSuccess) {
             Log.i(TAG, "Sync completed: ${result.message}")
@@ -117,6 +118,25 @@ class SaveSyncWorker(
                 Result.failure(workDataOf(KEY_MESSAGE to (result.error ?: tr("android.sync.error.unknown"))))
             }
         }
+    }
+
+    /** Añade el ciclo al historial de sincronización (Saves → Historial). */
+    private suspend fun recordHistory(
+        dataStore: SettingsDataStore,
+        result: SyncResult,
+    ) {
+        com.davidadrianrg.atril.core.sync.SyncHistoryStore(
+            java.io.File(applicationContext.filesDir, "sync_history.json"),
+        ).append(
+            com.davidadrianrg.atril.core.sync.SyncHistoryEntry(
+                timestamp = System.currentTimeMillis(),
+                uploaded = result.uploaded,
+                downloaded = result.downloaded,
+                conflicts = result.conflicts,
+                failed = result.failedDetails.size,
+                message = result.message ?: result.error ?: "",
+            ),
+        )
     }
 
     /**

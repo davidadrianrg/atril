@@ -245,6 +245,10 @@ class ConfigViewModel(
         viewModelScope.launch { settingsRepository.setWifiOnlyDownloads(enabled) }
     }
 
+    fun setSaveBackupKeep(n: Int) {
+        viewModelScope.launch { settingsRepository.setSaveBackupKeep(n) }
+    }
+
     fun setRetroArchBasePath(path: String) {
         viewModelScope.launch { settingsRepository.setRetroArchBasePath(path) }
     }

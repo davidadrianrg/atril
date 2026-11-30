@@ -51,6 +51,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -127,6 +128,7 @@ fun SyncScreen() {
     val scanChecked by viewModel.scanCheckedCount.collectAsState()
     val conflicts by viewModel.conflicts.collectAsState()
     val webdavLastSync by viewModel.webdavLastSync.collectAsState()
+    val history by viewModel.history.collectAsState()
     val webdavEnabled by viewModel.webdavEnabled.collectAsState()
     val failedOps by viewModel.failedOps.collectAsState()
     val resolvingConflict by viewModel.resolvingConflict.collectAsState()
@@ -175,6 +177,11 @@ fun SyncScreen() {
         ) {
             // -- Estado actual
             item { StatusCard(syncState, lastTimestamp, lastSummary, onCancel = viewModel::cancelSync, onRetry = viewModel::triggerSync) }
+
+            // -- Historial de sincronización
+            item(key = "history_section") {
+                HistorySection(history = history, onClear = viewModel::clearHistory)
+            }
 
             // -- Saves de juegos locales (WebDAV)
             if (webdavEnabled) {
@@ -1050,6 +1057,55 @@ private fun WebDavCard(lastSync: String, onSync: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Historial cronológico de sync (últimas entradas, expandible). */
+@Composable
+private fun HistorySection(
+    history: List<com.davidadrianrg.atril.core.sync.SyncHistoryEntry>,
+    onClear: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    if (history.isEmpty()) return
+    androidx.compose.material3.Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("sync.history.title"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClear) { Text(tr("sync.history.clear")) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) tr("common.less") else tr("common.more"))
+                }
+            }
+            val shown = if (expanded) history else history.take(5)
+            shown.forEach { entry ->
+                val date = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(entry.timestamp))
+                Text(
+                    buildString {
+                        append("[$date] ")
+                        if (entry.uploaded > 0) append("↑${entry.uploaded} ")
+                        if (entry.downloaded > 0) append("↓${entry.downloaded} ")
+                        if (entry.conflicts > 0) append("⚔${entry.conflicts} ")
+                        if (entry.failed > 0) append("✕${entry.failed} ")
+                        if (entry.uploaded + entry.downloaded + entry.conflicts + entry.failed == 0) {
+                            append(tr("sync.history.no_changes"))
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
         }
     }
 }

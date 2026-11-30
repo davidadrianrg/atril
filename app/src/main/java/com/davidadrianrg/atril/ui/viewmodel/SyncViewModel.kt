@@ -154,6 +154,23 @@ class SyncViewModel(
         }
     }
 
+    // ── Historial de sincronización ─────────────────────────────────────
+    private val historyStore = com.davidadrianrg.atril.core.sync.SyncHistoryStore(
+        java.io.File(appContext.filesDir, "sync_history.json"),
+    )
+
+    private val _history = kotlinx.coroutines.flow.MutableStateFlow<List<com.davidadrianrg.atril.core.sync.SyncHistoryEntry>>(emptyList())
+    val history: kotlinx.coroutines.flow.StateFlow<List<com.davidadrianrg.atril.core.sync.SyncHistoryEntry>> = _history
+
+    init {
+        viewModelScope.launch { _history.value = historyStore.entries() }
+    }
+
+    fun clearHistory() {
+        historyStore.clear()
+        _history.value = emptyList()
+    }
+
     /** Resuelve un conflicto forzando la dirección elegida. */
     fun resolveConflict(romId: Int, fileName: String, resolution: String) {
         viewModelScope.launch {
@@ -168,6 +185,17 @@ class SyncViewModel(
                 it.romId == romId && it.fileName == fileName
             }
             settingsRepository.setLastSyncConflicts(serializeConflicts(_conflicts.value))
+            historyStore.append(
+                com.davidadrianrg.atril.core.sync.SyncHistoryEntry(
+                    timestamp = System.currentTimeMillis(),
+                    uploaded = if (resolution == "local") 1 else 0,
+                    downloaded = if (resolution == "server") 1 else 0,
+                    conflicts = _conflicts.value.size,
+                    failed = 0,
+                    message = "${romId}:$fileName → $resolution",
+                ),
+            )
+            _history.value = historyStore.entries()
             scanLocalSaves()
         }
     }

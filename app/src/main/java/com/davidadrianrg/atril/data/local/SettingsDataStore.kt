@@ -78,6 +78,7 @@ class SettingsDataStore private constructor(private val context: Context) {
         val WEBDAV_PASS = stringPreferencesKey("webdav_pass")
         val WEBDAV_ENABLED = stringPreferencesKey("webdav_enabled")
         val WEBDAV_LAST_SYNC = stringPreferencesKey("webdav_last_sync")
+        val SAVE_BACKUP_KEEP = intPreferencesKey("save_backup_keep")
         /** Presentación por defecto en el launcher: `card` | `physical`. */
         val LAUNCHER_DEFAULT_DISPLAY = stringPreferencesKey("launcher_default_display")
         /** Emulador de lanzamiento por plataforma: `slug=familia;slug=familia`. */
@@ -608,6 +609,11 @@ class SettingsDataStore private constructor(private val context: Context) {
             val value = entry.substringAfter('=', "").trim()
             if (key.isEmpty() || value.isEmpty()) null else key to value
         }.toMap()
+
+    /** Copias de save por fichero antes de sobrescribir (0 = sin límite). */
+    val saveBackupKeep: Flow<Int> = context.dataStore.data.map { it[SAVE_BACKUP_KEEP] ?: 5 }
+
+    suspend fun setSaveBackupKeep(n: Int) { context.dataStore.edit { it[SAVE_BACKUP_KEEP] = n } }
 
     // ── Saves locales vía WebDAV ────────────────────────────────────────
     val webdavUrl: Flow<String> = context.dataStore.data.map { it[WEBDAV_URL] ?: "" }

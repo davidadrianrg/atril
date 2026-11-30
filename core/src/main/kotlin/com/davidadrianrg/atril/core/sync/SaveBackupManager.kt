@@ -17,8 +17,11 @@ import java.util.Properties
  */
 class SaveBackupManager(
     private val baseDir: File,
-    private val keepPerFile: Int = 5,
+    keepPerFile: Int = 5,
 ) {
+    /** Versiones por fichero (0 = sin límite); lo cambia el ajuste en vivo. */
+    @Volatile
+    var keep: Int = keepPerFile
 
     data class BackupVersion(
         val romId: Int,
@@ -74,7 +77,7 @@ class SaveBackupManager(
     private fun prune(romId: Int) {
         val all = versions(romId).groupBy { it.fileName }
         for ((_, list) in all) {
-            list.drop(keepPerFile).forEach { it.backupFile.delete() }
+            if (keep > 0) list.drop(keep).forEach { it.backupFile.delete() }
         }
     }
 

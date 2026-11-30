@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -1113,6 +1114,29 @@ fun ConfigScreen(
             }
 
             if (settingsCat == SettingsCategory.SYNC) {
+            // ── Retención de copias de save ─────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.History,
+                title = tr("settings.saves.backups_title"),
+            ) {
+                Text(
+                    tr("settings.saves.backups_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val backupKeep by container.settingsRepository.saveBackupKeep.collectAsState(initial = 5)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 10, 15, 0).forEach { n ->
+                        androidx.compose.material3.FilterChip(
+                            selected = backupKeep == n,
+                            onClick = { viewModel.setSaveBackupKeep(n) },
+                            label = { Text(if (n == 0) "∞" else n.toString()) },
+                        )
+                    }
+                }
+            }
+
             // ── Copia de seguridad ──────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.SettingsBackupRestore,

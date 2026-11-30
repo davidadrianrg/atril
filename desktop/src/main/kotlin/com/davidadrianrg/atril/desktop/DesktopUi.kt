@@ -2343,6 +2343,47 @@ fun SettingsScreen(state: DesktopAppState) {
             )
             }
 
+            // ── Copias de save (retención) ──
+            SettingsSection(icon = AppIcons.Sync, title = tr("settings.saves.backups_title")) {
+                Text(
+                    tr("settings.saves.backups_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5 to "5", 10 to "10", 15 to "15", 0 to "∞").forEach { (n, label) ->
+                        FilterChip(
+                            selected = DesktopConfig.saveBackupKeep == n,
+                            onClick = { state.setSaveBackupKeep(n) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+
+            // ── Historial de sync ──
+            val history by state.history.collectAsState()
+            SettingsSection(icon = AppIcons.Sync, title = tr("sync.history.title")) {
+                if (history.isEmpty()) {
+                    Text(
+                        tr("sync.history.empty"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    history.take(10).forEach { entry ->
+                        val date = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US)
+                            .format(java.util.Date(entry.timestamp))
+                        Text(
+                            "[$date] ↑${entry.uploaded} ↓${entry.downloaded} ⚔${entry.conflicts} ✕${entry.failed}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    TextButton(onClick = state::clearHistory) { Text(tr("sync.history.clear")) }
+                }
+            }
+
             // ── Saves de juegos locales (WebDAV) ──
             SettingsSection(icon = AppIcons.Sync, title = tr("config.webdav.title")) {
                 val webdavScope = rememberCoroutineScope()

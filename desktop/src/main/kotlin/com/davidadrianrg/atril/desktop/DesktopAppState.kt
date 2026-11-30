@@ -126,6 +126,27 @@ class DesktopAppState(private val scope: CoroutineScope) {
     /** Versionado local de saves (restaurables desde el detalle de juego). */
     val saveBackups = SaveBackupManager(File(DesktopConfig.configDir, "save-backups"))
 
+    private val historyStore = com.davidadrianrg.atril.core.sync.SyncHistoryStore(
+        java.io.File(DesktopConfig.configDir, "sync_history.json"),
+    )
+    private val _history = MutableStateFlow<List<com.davidadrianrg.atril.core.sync.SyncHistoryEntry>>(emptyList())
+    val history: StateFlow<List<com.davidadrianrg.atril.core.sync.SyncHistoryEntry>> = _history
+
+    init {
+        saveBackups.keep = DesktopConfig.saveBackupKeep
+        scope.launch { _history.value = historyStore.entries() }
+    }
+
+    fun setSaveBackupKeep(n: Int) {
+        DesktopConfig.saveBackupKeep = n
+        saveBackups.keep = n
+    }
+
+    fun clearHistory() {
+        historyStore.clear()
+        _history.value = emptyList()
+    }
+
     /** Fingerprints sellados por ROM (atajo del ciclo de sync). */
     private val hashStore = DesktopHashStore(File(DesktopConfig.configDir, "sync-hashes.properties"))
 
@@ -1791,6 +1812,17 @@ class DesktopAppState(private val scope: CoroutineScope) {
                 val coordinator = makeSyncCoordinator()
                 val result = coordinator.runSync()
                 runLocalSaveSync()
+                historyStore.append(
+                    com.davidadrianrg.atril.core.sync.SyncHistoryEntry(
+                        timestamp = System.currentTimeMillis(),
+                        uploaded = result.uploaded,
+                        downloaded = result.downloaded,
+                        conflicts = result.conflicts,
+                        failed = result.failedDetails.size,
+                        message = result.message ?: result.error ?: "",
+                    ),
+                )
+                _history.value = historyStore.entries()
                 val summary = buildString {
                     if (result.error != null) append(result.error)
                     else append(result.message ?: tr("sync.completed"))

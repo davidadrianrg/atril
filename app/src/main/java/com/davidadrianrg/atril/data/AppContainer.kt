@@ -1,5 +1,6 @@
 package com.davidadrianrg.atril.data
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import android.content.Context
 import com.davidadrianrg.atril.data.local.RomSyncDatabase
@@ -87,6 +88,13 @@ class AppContainer(private val appContext: Context) {
     val saveBackupManager = com.davidadrianrg.atril.core.sync.SaveBackupManager(
         java.io.File(appContext.filesDir, "save-backups"),
     )
+
+    init {
+        // La retención de copias de save es un ajuste en vivo del manager.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            settingsRepository.saveBackupKeep.collect { saveBackupManager.keep = it }
+        }
+    }
 
     val saveBackupRestorer = com.davidadrianrg.atril.data.sync.SaveBackupRestorer(
         context = appContext,

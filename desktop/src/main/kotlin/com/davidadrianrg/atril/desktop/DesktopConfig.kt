@@ -155,6 +155,11 @@ object DesktopConfig {
         get() = prefs.getBoolean("webdav_enabled", false)
         set(v) = prefs.putBoolean("webdav_enabled", v)
 
+    /** Copias de save por fichero antes de sobrescribir (0 = sin límite). */
+    var saveBackupKeep: Int
+        get() = prefs.getInt("save_backup_keep", 5)
+        set(v) = prefs.putInt("save_backup_keep", v)
+
     var webdavLastSync: String
         get() = prefs.get("webdav_last_sync", "")
         set(v) = prefs.put("webdav_last_sync", v)
