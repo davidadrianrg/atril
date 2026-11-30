@@ -70,6 +70,7 @@ import com.davidadrianrg.atril.core.launch.LaunchTargetResolver
 import com.davidadrianrg.atril.ui.components.pageBackground
 import com.davidadrianrg.atril.ui.components.PageHeader
 import com.davidadrianrg.atril.ui.components.Panel
+import com.davidadrianrg.atril.ui.input.dpadIme
 import kotlinx.coroutines.launch
 
 /**
@@ -142,7 +143,8 @@ fun AppsScreen(compact: Boolean = false) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 4.dp)
-                            .focusRequester(searchFocus),
+                            .focusRequester(searchFocus)
+                            .dpadIme(),
                         placeholder = { Text(tr("apps.search")) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,

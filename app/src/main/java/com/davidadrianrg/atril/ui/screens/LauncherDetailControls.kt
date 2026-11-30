@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.OutlinedButton
+import com.davidadrianrg.atril.ui.input.dpadIme
+import com.davidadrianrg.atril.ui.components.Panel
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +62,7 @@ import com.davidadrianrg.atril.RomMSyncApplication
 import com.davidadrianrg.atril.core.i18n.tr
 import com.davidadrianrg.atril.core.launch.EmulatorCatalog
 import com.davidadrianrg.atril.core.launch.LaunchPlatforms
+import com.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry
 import com.davidadrianrg.atril.core.launch.RetroArchCores
 import com.davidadrianrg.atril.data.local.ServerConfig
 import com.davidadrianrg.atril.data.repository.LauncherDisplayMode
@@ -111,6 +114,10 @@ internal data class LauncherDetailControls(
     val onPickCoverMedia: () -> Unit,
     val onPickCoverFile: () -> Unit,
     val onClearCover: () -> Unit,
+    /** Carpeta o fichero de saves del juego (por defecto: la de la plataforma). */
+    val savesPathOverride: String?,
+    val platformSavesPath: String,
+    val onSavesPathOverrideChange: (String?) -> Unit,
 )
 
 /** Estado de una petición de scrapeo de medio físico a RomM. */
@@ -199,6 +206,27 @@ internal fun rememberLauncherDetailControls(
     var scrapedUrl by remember(rom.id) { mutableStateOf<String?>(null) }
     val remoteUrl = rom.physicalMediaUrl ?: scrapedUrl
 
+    // ── Saves: carpeta/fichero del juego (default = ruta de la plataforma) ──
+    val savesState by produceState<Pair<String?, String>>(null to "", rom.id, rom.platformSlug) {
+        val entity = withContext(Dispatchers.IO) {
+            container.database.romDao().getDownloadedRom(rom.id)
+        }
+        val platform = withContext(Dispatchers.IO) {
+            container.database.platformDao().getAllPlatformsBlocking().firstOrNull { it.slug == rom.platformSlug }
+        }
+        val defaultPath = platform?.savesPathOverride?.takeIf { it.isNotBlank() }
+            ?: SaveHandlerRegistry.getDefaultSavesPath(
+                emulatorId = platform?.emulatorId
+                    ?: SaveHandlerRegistry.getDefaultEmulator(rom.platformSlug).id,
+                platformSlug = rom.platformSlug,
+                retroArchBase = container.settingsRepository.getRetroArchBasePathBlocking(),
+            )
+        value = (entity?.savesPathOverride) to defaultPath
+    }
+    var savesOverride by remember(rom.id) { mutableStateOf<String?>(null) }
+    val savesPathOverride = savesOverride ?: savesState.first
+    val platformSavesPath = savesState.second
+
     return LauncherDetailControls(
         platformLabel = platformLabel,
         onPlay = onPlay,
@@ -266,6 +294,14 @@ internal fun rememberLauncherDetailControls(
         onPickBackground = { backgroundPick = true },
         coverOverride = coverOverride,
         onPickCoverMedia = { coverMediaPick = true },
+        savesPathOverride = savesPathOverride,
+        platformSavesPath = platformSavesPath,
+        onSavesPathOverrideChange = { path ->
+            savesOverride = path
+            scope.launch {
+                container.romRepository.updateRomSavesPathOverride(rom.id, path)
+            }
+        },
         onPickCoverFile = { coverFilePick.launch("image/*") },
         onClearCover = { applyCover { container.coverOverrides.clear(rom.id); true } },
         onLinkApp = { pkg ->
@@ -314,7 +350,46 @@ internal fun rememberLauncherDetailControls(
 /** Sección del detalle con los controles del launcher. */
 @Composable
 internal fun LauncherControlsSection(controls: LauncherDetailControls) {
+    var showSavesPicker by remember { mutableStateOf(false) }
+    var savesDraft by remember(controls.savesPathOverride) {
+        mutableStateOf(controls.savesPathOverride?.takeIf { it.isNotBlank() } ?: controls.platformSavesPath)
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (controls.launchable) {
+            // ── Saves: carpeta o fichero del juego (default = plataforma) ──
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("launcher.saves.title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (controls.savesPathOverride?.isNotBlank() == true) tr("android.library.saves_path_custom")
+                        else tr("android.library.saves_path_inherited"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = savesDraft,
+                        onValueChange = { savesDraft = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().dpadIme(),
+                        label = { Text(tr("launcher.saves.path")) },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showSavesPicker = true }) {
+                            Text(tr("onboarding.storage.pick"))
+                        }
+                        Button(
+                            onClick = {
+                                controls.onSavesPathOverrideChange(savesDraft.trim().ifBlank { null })
+                            },
+                        ) { Text(tr("common.save")) }
+                        TextButton(onClick = {
+                            savesDraft = controls.platformSavesPath
+                            controls.onSavesPathOverrideChange(null)
+                        }) { Text(tr("launcher.saves.reset")) }
+                    }
+                }
+            }
+        }
         controls.onPlay?.let { onPlay ->
             Button(
                 onClick = onPlay,
@@ -451,6 +526,17 @@ internal fun LauncherControlsSection(controls: LauncherDetailControls) {
         EmulatorPicker(controls)
         if (controls.showRetroArchCore) RetroArchCorePicker(controls)
         AppLinkSection(controls)
+
+    if (showSavesPicker) {
+        com.davidadrianrg.atril.ui.components.FolderPickerDialog(
+            initialPath = savesDraft.ifBlank { controls.platformSavesPath },
+            onDismiss = { showSavesPicker = false },
+            onSelect = { path ->
+                savesDraft = path
+                showSavesPicker = false
+            },
+        )
+    }
     }
 }
 

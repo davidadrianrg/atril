@@ -87,6 +87,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.davidadrianrg.atril.RomMSyncApplication
+import com.davidadrianrg.atril.ui.input.dpadIme
 import com.davidadrianrg.atril.core.i18n.tr
 import com.davidadrianrg.atril.core.settings.SettingsCategory
 import com.davidadrianrg.atril.data.update.UpdateCheckResult
@@ -240,7 +241,7 @@ fun ConfigScreen(
                     label = { Text(tr("settings.server.url")) },
                     placeholder = { Text(tr("settings.server.url_placeholder")) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().dpadIme(),
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
@@ -309,7 +310,7 @@ fun ConfigScreen(
                     label = { Text(tr("settings.server.api_key")) },
                     placeholder = { Text("rmm_...") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().dpadIme(),
                     shape = RoundedCornerShape(12.dp),
                     visualTransformation = if (apiKeyVisible) {
                         VisualTransformation.None
@@ -342,7 +343,7 @@ fun ConfigScreen(
                     label = { Text(tr("android.config.roms_root_path_label")) },
                     placeholder = { Text("/storage/emulated/0/ROMs") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().dpadIme(),
                     shape = RoundedCornerShape(12.dp),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -989,7 +990,7 @@ fun ConfigScreen(
                         onValueChange = { webdavUrlLocal = it },
                         label = { Text(tr("config.webdav.url")) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().dpadIme(),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(

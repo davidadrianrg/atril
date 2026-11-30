@@ -88,6 +88,9 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     suspend fun setSaveSyncWatchEnabled(enabled: Boolean) = dataStore.setSaveSyncWatchEnabled(enabled)
 
     val retroArchBasePath: Flow<String> = dataStore.retroArchBasePath
+
+    fun getRetroArchBasePathBlocking(): String =
+        dataStore.getRetroArchBasePathBlocking()
     /** Vista, orden, origen, tamaño y estilo de carátula de la biblioteca, ya validados. */
     val libraryViewPreferences: Flow<LibraryViewPreferences> = dataStore.libraryViewPreferences
     suspend fun setLibraryViewMode(mode: LibraryViewMode) = dataStore.setLibraryViewMode(mode)

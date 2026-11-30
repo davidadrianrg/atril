@@ -400,6 +400,29 @@ class DownloadWorker(
                 ),
             )
 
+            // ── Auto-vínculo con la app Android: leer el package del APK ──
+            // Así, cuando el usuario borra el APK tras instalarlo, el juego ya
+            // está vinculado y lanza la app sin configurar nada a mano.
+            if (com.davidadrianrg.atril.core.launch.LaunchTargetResolver.APK_PLATFORMS.contains(
+                    com.davidadrianrg.atril.core.launch.LaunchPlatforms.canonical(platformSlug),
+                ) && targetFile.isFile
+            ) {
+                runCatching {
+                    val pm = applicationContext.packageManager
+                    val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageArchiveInfo(targetFile.absolutePath, 0)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageArchiveInfo(targetFile.absolutePath, 0)
+                    }
+                    if (!info?.packageName.isNullOrBlank()) {
+                        com.davidadrianrg.atril.data.local.SettingsDataStore.get(applicationContext)
+                            .setInstalledLink(romId, info!!.packageName)
+                        Log.i(TAG, "Auto-linked $romName → ${info!!.packageName}")
+                    }
+                }
+            }
+
             // Media genérica del juego (opcional, desactivada por defecto): trabajo aparte,
             // nunca afecta al resultado de la descarga del ROM.
             runCatching {

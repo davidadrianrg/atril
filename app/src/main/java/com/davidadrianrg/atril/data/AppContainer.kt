@@ -24,7 +24,7 @@ import com.davidadrianrg.atril.download.DownloadManager
  */
 class AppContainer(private val appContext: Context) {
 
-    private val database: RomSyncDatabase = RomSyncDatabase.getDatabase(appContext)
+    val database: RomSyncDatabase = RomSyncDatabase.getDatabase(appContext)
 
     val settingsDataStore = SettingsDataStore.get(appContext)
 

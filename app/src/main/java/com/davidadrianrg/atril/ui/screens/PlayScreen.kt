@@ -1,5 +1,6 @@
 package com.davidadrianrg.atril.ui.screens
 
+import com.davidadrianrg.atril.ui.input.dpadIme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -1334,7 +1335,7 @@ private fun GameSearchDialog(
                 androidx.compose.material3.OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).dpadIme(),
                     singleLine = true,
                     placeholder = { Text(tr("play.search.hint")) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

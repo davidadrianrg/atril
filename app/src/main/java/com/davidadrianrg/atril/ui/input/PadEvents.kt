@@ -25,6 +25,14 @@ object PadEvents {
     @Volatile
     var menuOpen: Boolean = false
 
+    /**
+     * true mientras el usuario navega con mando/teclado (desde la última
+     * tecla hasta que toca la pantalla). Los campos de texto lo usan para
+     * NO abrir el teclado al recibir el foco por D-pad.
+     */
+    @Volatile
+    var padNavigationActive: Boolean = false
+
     /** Up/Down/Select dentro del menú abierto. */
     val menuNav = MutableSharedFlow<PadAction>(extraBufferCapacity = 4)
 }

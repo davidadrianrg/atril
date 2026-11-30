@@ -41,7 +41,17 @@ class MainActivity : ComponentActivity() {
      * convierte en DPAD con repetición (ver [onGenericMotionEvent]). Solo actúa con eventos
      * de dispositivos de mando, nunca con el teclado, y no escribe texto.
      */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+            com.davidadrianrg.atril.ui.input.PadEvents.padNavigationActive = false
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            com.davidadrianrg.atril.ui.input.PadEvents.padNavigationActive = true
+        }
         val fromPad = event.source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
             event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
         if (!fromPad) return super.dispatchKeyEvent(event)
