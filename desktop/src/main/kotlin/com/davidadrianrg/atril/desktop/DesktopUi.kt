@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -1793,7 +1794,7 @@ fun SettingsScreen(state: DesktopAppState) {
     val connected by state.connected.collectAsState()
     var showApiKey by remember { mutableStateOf(false) }
     var showManualToken by remember { mutableStateOf(false) }
-    var settingsCat by remember { mutableStateOf(SettingsCategory.CONNECTION) }
+    var settingsSearch by remember { mutableStateOf("") }
     var showReport by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     val qrState by state.qrLogin.collectAsState()
@@ -1806,7 +1807,32 @@ fun SettingsScreen(state: DesktopAppState) {
     ) {
         ScreenHeader(title = tr("nav.settings"))
 
-        SettingsCategoryBar(settingsCat) { settingsCat = it }
+        // Buscador de ajustes (paridad Android): filtra secciones por texto.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(AppIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            BasicTextField(
+                value = settingsSearch,
+                onValueChange = { settingsSearch = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    if (settingsSearch.isEmpty()) {
+                        Text(tr("settings.search.hint"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inner()
+                },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         if (showReport) {
             DesktopReportDialog(onDismiss = { showReport = false })
@@ -1826,7 +1852,7 @@ fun SettingsScreen(state: DesktopAppState) {
             }
         }
 
-        if (settingsCat == SettingsCategory.APPEARANCE) {
+        if (desktopCatVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
         // ── Launcher: medio físico automático (opcional, con RomM conectado) ──
         SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.launcher.title")) {
             var defaultPhysical by remember { mutableStateOf(state.config.launcherDefaultPhysical) }
@@ -1948,7 +1974,7 @@ fun SettingsScreen(state: DesktopAppState) {
             }
         }
 
-        if (settingsCat == SettingsCategory.CONNECTION) {
+        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
         // ── Servidor ──
         SettingsSection(icon = AppIcons.CloudDownload, title = tr("settings.server.title")) {
             OutlinedTextField(
@@ -2041,7 +2067,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.CONNECTION) {
+        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
         // ── Plataformas ──
         SettingsSection(icon = AppIcons.Storage, title = tr("settings.platforms.title")) {
             Text(
@@ -2058,7 +2084,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.STORAGE) {
+        if (desktopCatVisible(SettingsCategory.STORAGE, settingsSearch)) {
         // ── Directorio de ROMs ──
         SettingsSection(icon = AppIcons.Folder, title = tr("settings.roms.title")) {
             OutlinedTextField(
@@ -2088,7 +2114,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.CONNECTION) {
+        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
         // ── Escanear biblioteca ──
         SettingsSection(icon = AppIcons.Search, title = tr("common.scan_library")) {
             Text(
@@ -2130,7 +2156,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.LOCAL) {
+        if (desktopCatVisible(SettingsCategory.LOCAL, settingsSearch)) {
         // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
         SettingsSection(icon = AppIcons.Image, title = tr("config.localmeta.title")) {
             val saved = remember { DesktopConfig.scraperCredentials() }
@@ -2174,7 +2200,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.DOWNLOADS) {
+        if (desktopCatVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
         // ── Media genérica al descargar ──
         SettingsSection(icon = AppIcons.Image, title = tr("media.download.title")) {
             var mediaOn by remember { mutableStateOf(state.config.mediaDownloadEnabled) }
@@ -2233,7 +2259,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.ADVANCED) {
+        if (desktopCatVisible(SettingsCategory.ADVANCED, settingsSearch)) {
         // ── ES-DE ──
         SettingsSection(icon = AppIcons.Image, title = tr("settings.esde.title")) {
             var esdeDir by remember { mutableStateOf(state.config.esdeDataDir) }
@@ -2302,7 +2328,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.SYNC) {
+        if (desktopCatVisible(SettingsCategory.SYNC, settingsSearch)) {
         // ── Saves y conflictos ──
         SettingsSection(icon = AppIcons.Sync, title = tr("common.save_sync")) {
             val saveSyncOn by state.saveSyncEnabled.collectAsState()
@@ -2479,7 +2505,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.ADVANCED) {
+        if (desktopCatVisible(SettingsCategory.ADVANCED, settingsSearch)) {
         // ── Sistema ──
         SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.system.title")) {
             var closeToTray by remember { mutableStateOf(DesktopConfig.closeToTray) }
@@ -2559,7 +2585,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (settingsCat == SettingsCategory.ABOUT) {
+        if (desktopCatVisible(SettingsCategory.ABOUT, settingsSearch)) {
         // ── Reporte de problema ──
         SettingsSection(icon = AppIcons.Info, title = tr("report.open")) {
             OutlinedButton(onClick = { showReport = true }, modifier = Modifier.fillMaxWidth()) {
@@ -2739,3 +2765,11 @@ private fun LibrarySkeleton(ratio: Float, modifier: Modifier = Modifier) {
 
 /** Proporción única (ancho/alto) de las tarjetas de la rejilla de Biblioteca; igual que Android. */
 private const val UNIFORM_CARD_RATIO = 0.75f
+
+/** Un bloque es visible si el buscador de ajustes está vacío o su categoría coincide. */
+private fun desktopCatVisible(category: SettingsCategory, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return tr(category.labelKey).contains(q, ignoreCase = true) ||
+        category.name.contains(q, ignoreCase = true)
+}
