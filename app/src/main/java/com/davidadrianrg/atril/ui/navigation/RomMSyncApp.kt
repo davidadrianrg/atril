@@ -1,7 +1,16 @@
 package com.davidadrianrg.atril.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkHorizontally
@@ -185,6 +194,52 @@ fun RomMSyncApp(
                 .weight(1f)
                 .fillMaxHeight(),
         ) {
+
+        // Boot screen estilo consola (mockup fase 8): logo con pulso y fade,
+        // solo al arrancar en frío; no bloquea la navegación.
+        var bootDone by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !bootDone,
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(com.davidadrianrg.atril.core.ui.Motion.NORMAL_MS)),
+        ) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(900)
+                bootDone = true
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(com.davidadrianrg.atril.ui.screens.LauncherBgTop),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "boot")
+                    .animateFloat(
+                        initialValue = 0.85f,
+                        targetValue = 1.08f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            animation = androidx.compose.animation.core.tween(700),
+                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                        ),
+                        label = "bootPulse",
+                    )
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .scale(pulse)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                            .background(com.davidadrianrg.atril.ui.screens.LauncherAmber),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "ATRIL",
+                        style = MaterialTheme.typography.titleMedium,
+                        letterSpacing = 4.sp,
+                        color = com.davidadrianrg.atril.ui.screens.LauncherCream,
+                    )
+                }
+            }
+        }
             if (startRoute != null) AppNavHost(
                 navController = navController,
                 startRoute = startRoute,
