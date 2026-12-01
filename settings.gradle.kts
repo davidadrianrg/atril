@@ -17,6 +17,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Réplica CDN de Maven Central sin rate-limit (los runners de CI
+        // sufren 429/404 intermitentes con mavenCentral directo).
+        maven("https://cache-redirector.jetbrains.com/repo1.maven.org/maven2")
     }
 }
 
