@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -960,10 +961,20 @@ internal fun LauncherMenuOverlay(
                     }
                     val selected = screen.route == currentRoute
                     val padHighlighted = visible && index == focusedIndex
+                    // Entrada escalonada (token Motion.STAGGER_MS) al abrir el menú.
+                    val staggerAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (visible) 1f else 0f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = com.davidadrianrg.atril.core.ui.Motion.NORMAL_MS,
+                            delayMillis = index * com.davidadrianrg.atril.core.ui.Motion.STAGGER_MS,
+                        ),
+                        label = "menuStagger",
+                    )
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 58.dp)
+                            .graphicsLayer { alpha = staggerAlpha }
                             .bringIntoViewRequester(bringRequests.getOrNull(index) ?: bringRequests.first())
                             .focusRing()
                             .clip(RoundedCornerShape(16.dp))
