@@ -22,6 +22,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
@@ -76,7 +88,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -138,14 +149,14 @@ fun ConfigScreen(
     var apiKey by remember { mutableStateOf("") }
     var apiKeyVisible by remember { mutableStateOf(false) }
     var showManualToken by remember { mutableStateOf(false) }
-    var settingsCat by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialCategory) }
+    var settingsSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     // Cada petición se aplica una sola vez: al volver a Ajustes más tarde se
     // conserva la categoría que el usuario eligiera después.
     var appliedCategoryRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(categoryRequest) {
+        // lista apilada: la petición de categoría solo se consume (sin tabs).
         val request = categoryRequest ?: return@LaunchedEffect
         if (request.id != appliedCategoryRequest) {
-            settingsCat = request.category
             appliedCategoryRequest = request.id
         }
     }
@@ -188,8 +199,6 @@ fun ConfigScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SettingsCategoryBar(settingsCat) { settingsCat = it }
-
             // ── Permiso de almacenamiento ───────────────────────────────
             val hasStorageAccess = com.davidadrianrg.atril.util.rememberAllFilesAccess()
             if (!hasStorageAccess) {
@@ -229,7 +238,10 @@ fun ConfigScreen(
                 }
             }
 
-            if (settingsCat == SettingsCategory.CONNECTION) {
+            // ═══ CONNECTION ═══
+            SettingsCategoryHeader(SettingsCategory.CONNECTION)
+
+            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
             // ── Servidor ────────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.CloudDownload,
@@ -303,7 +315,119 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.STORAGE) {
+            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+            // ── Plataformas ─────────────────────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.Storage,
+                title = tr("settings.platforms.title"),
+            ) {
+                Text(
+                    tr("settings.platforms.description"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                FilledTonalButton(
+                    onClick = onOpenPlatforms,
+                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
+                ) {
+                    Icon(
+                        Icons.Outlined.Storage,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(tr("settings.platforms.open"))
+                }
+            }
+            }
+
+            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+            // ── Escanear biblioteca local ───────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.Search,
+                title = tr("common.scan_library"),
+            ) {
+                Text(
+                    tr("android.config.scan_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val isScanning = scanState is LibraryScanState.Scanning
+                androidx.compose.material3.Button(
+                    onClick = { viewModel.scanLibrary(serverUrl, apiKey) },
+                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
+                    enabled = settings.isConfigured && !isScanning,
+                ) {
+                    if (isScanning) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(tr("settings.scan.scan_now"))
+                }
+
+                when (val s = scanState) {
+                    is LibraryScanState.Scanning -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            s.platformName?.let { tr("android.config.scanning", it) } ?: tr("android.config.scan_preparing"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    is LibraryScanState.Done -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            if (s.detected > 0) {
+                                if (s.detected == 1) {
+                                    tr("android.config.scan_done_single", s.detected, s.scanned)
+                                } else {
+                                    tr("android.config.scan_done_plural", s.detected, s.scanned)
+                                }
+                            } else {
+                                tr("android.config.scan_done_none", s.scanned)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    is LibraryScanState.Error -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            tr("common.error_detail", s.message),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    LibraryScanState.Idle -> {}
+                }
+
+                if (!settings.isConfigured) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        tr("settings.scan.needs_server"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            }
+
+            // ═══ STORAGE ═══
+            SettingsCategoryHeader(SettingsCategory.STORAGE)
+
+            if (catVisible(SettingsCategory.STORAGE, settingsSearch)) {
             // ── Almacenamiento ──────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Folder,
@@ -386,180 +510,244 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.CONNECTION) {
-            // ── Plataformas ─────────────────────────────────────────────
+            // ═══ APPEARANCE ═══
+            SettingsCategoryHeader(SettingsCategory.APPEARANCE)
+
+            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            // ── Launcher: presentación por defecto ──────────────────────
+            val launcherDefault by container.settingsRepository.launcherDefaultDisplay
+                .collectAsState(initial = "card")
+            val launcherScope = androidx.compose.runtime.rememberCoroutineScope()
             SettingsSection(
-                icon = Icons.Outlined.Storage,
-                title = tr("settings.platforms.title"),
+                icon = Icons.Outlined.SportsEsports,
+                title = tr("settings.launcher.title"),
             ) {
-                Text(
-                    tr("settings.platforms.description"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                FilledTonalButton(
-                    onClick = onOpenPlatforms,
-                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
-                ) {
-                    Icon(
-                        Icons.Outlined.Storage,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(tr("settings.platforms.open"))
-                }
-            }
-            }
-
-            if (settingsCat == SettingsCategory.CONNECTION) {
-            // ── Escanear biblioteca local ───────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Search,
-                title = tr("common.scan_library"),
-            ) {
-                Text(
-                    tr("android.config.scan_hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val isScanning = scanState is LibraryScanState.Scanning
-                androidx.compose.material3.Button(
-                    onClick = { viewModel.scanLibrary(serverUrl, apiKey) },
-                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
-                    enabled = settings.isConfigured && !isScanning,
-                ) {
-                    if (isScanning) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(tr("settings.scan.scan_now"))
-                }
-
-                when (val s = scanState) {
-                    is LibraryScanState.Scanning -> {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            s.platformName?.let { tr("android.config.scanning", it) } ?: tr("android.config.scan_preparing"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    is LibraryScanState.Done -> {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            if (s.detected > 0) {
-                                if (s.detected == 1) {
-                                    tr("android.config.scan_done_single", s.detected, s.scanned)
-                                } else {
-                                    tr("android.config.scan_done_plural", s.detected, s.scanned)
-                                }
-                            } else {
-                                tr("android.config.scan_done_none", s.scanned)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
-                    is LibraryScanState.Error -> {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            tr("common.error_detail", s.message),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    LibraryScanState.Idle -> {}
-                }
-
-                if (!settings.isConfigured) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        tr("settings.scan.needs_server"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            }
-
-            if (settingsCat == SettingsCategory.ADVANCED) {
-            // ── ES-DE Data Dir ───────────────────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Image,
-                title = tr("settings.esde.title"),
-            ) {
-                // Toggle maestro: oculta la función de exportación a ES-DE
-                var esdeEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
-                val esdeEnabled by container.settingsRepository.esdeExportEnabled.collectAsState(initial = false)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(tr("settings.esde.use"), style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("settings.launcher.physical_default"), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            tr("settings.esde.use_hint"),
+                            tr("settings.launcher.physical_default_desc"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
-                        checked = esdeEnabledLocal ?: esdeEnabled,
-                        onCheckedChange = { enabled ->
-                            esdeEnabledLocal = enabled
-                            viewModel.setEsdeExportEnabled(enabled)
+                        checked = launcherDefault == "physical",
+                        onCheckedChange = { physical ->
+                            launcherScope.launch {
+                                container.settingsRepository.setLauncherDefaultDisplay(
+                                    if (physical) "physical" else "card",
+                                )
+                            }
                         },
                     )
                 }
-                if (esdeEnabledLocal ?: esdeEnabled) {
-                OutlinedTextField(
-                    value = esdeDataDir,
-                    onValueChange = { viewModel.setEsdeDataPath(it) },
-                    label = { Text(tr("android.config.esde_data_dir_label")) },
-                    placeholder = { Text("/storage/emulated/0/ES-DE") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FilledTonalButton(
-                    onClick = { showEsdePicker = true },
-                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
-                ) {
-                    Icon(
-                        Icons.Filled.Folder,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(tr("common.select_folder"))
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    tr("android.config.esde_data_hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // Medio físico automático: solo se ofrece con el launcher en modo físico y RomM conectado.
+                if (launcherDefault == "physical" && settings.isConfigured) {
+                    val autoPhysical by container.settingsRepository.autoPhysicalMedia.collectAsState(initial = false)
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tr("settings.launcher.auto_physical"), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                tr("settings.launcher.auto_physical_desc"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = autoPhysical,
+                            onCheckedChange = { on -> launcherScope.launch { container.settingsRepository.setAutoPhysicalMedia(on) } },
+                        )
+                    }
                 }
             }
             }
 
-            if (settingsCat == SettingsCategory.DOWNLOADS) {
+            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            // ── Idioma ─────────────────────────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.Public,
+                title = tr("config.language.title"),
+            ) {
+                val languageTag by viewModel.language.collectAsState(initial = "")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "" to tr("config.language.system"),
+                        "en" to tr("config.language.en"),
+                        "es" to tr("config.language.es"),
+                    ).forEach { (tag, label) ->
+                        FilterChip(
+                            selected = languageTag == tag,
+                            onClick = { viewModel.setLanguage(tag) },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    tr("config.language.hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            }
+
+            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            // ── Temas ──────────────────────────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.Star,
+                title = tr("config.theme.title"),
+            ) {
+                val themeId by viewModel.theme.collectAsState(initial = "")
+                val current = com.davidadrianrg.atril.core.theme.AppTheme.fromId(themeId)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.davidadrianrg.atril.core.theme.AppTheme.entries.forEach { t ->
+                        FilterChip(
+                            selected = current == t,
+                            onClick = { viewModel.setTheme(t) },
+                            label = { Text(tr("config.theme.${t.id}"), style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    tr("config.theme.hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // ── Fondo del launcher ────────────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.Wallpaper,
+                title = tr("config.launcher_bg.title"),
+            ) {
+                val bg by viewModel.launcherBackground.collectAsState(initial = "blur")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = bg == "blur",
+                        onClick = { viewModel.setLauncherBackground("blur") },
+                        label = { Text(tr("config.launcher_bg.blur"), style = MaterialTheme.typography.labelMedium) },
+                    )
+                    FilterChip(
+                        selected = bg == "solid",
+                        onClick = { viewModel.setLauncherBackground("solid") },
+                        label = { Text(tr("config.launcher_bg.solid"), style = MaterialTheme.typography.labelMedium) },
+                    )
+                    FilterChip(
+                        selected = bg == "fanart",
+                        onClick = { viewModel.setLauncherBackground("fanart") },
+                        label = { Text(tr("config.launcher_bg.fanart"), style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
+                if (bg == "blur") {
+                    val blur by viewModel.launcherBlur.collectAsState(initial = 28f)
+                    var blurLocal by remember(blur) { mutableStateOf(blur) }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        tr("config.launcher_bg.blur_strength", (blurLocal / 28f * 100).toInt()),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    androidx.compose.material3.Slider(
+                        value = blurLocal,
+                        onValueChange = { blurLocal = it },
+                        onValueChangeFinished = { viewModel.setLauncherBlur(blurLocal) },
+                        valueRange = 0f..28f,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    tr("config.launcher_bg.hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            }
+
+            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            // ── Controles (mando / teclado) ────────────────────────────
+            SettingsSection(
+                icon = Icons.Outlined.SportsEsports,
+                title = tr("controls.title"),
+            ) {
+                listOf("controls.dpad", "controls.select", "controls.details", "controls.search", "controls.favorite", "controls.shoulders", "controls.back", "controls.menu").forEach { k ->
+                    Text(tr(k), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp))
+                }
+                Text(
+                    tr("controls.note"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            }
+
+            // ═══ LOCAL ═══
+            SettingsCategoryHeader(SettingsCategory.LOCAL)
+
+            if (catVisible(SettingsCategory.LOCAL, settingsSearch)) {
+            // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
+            SettingsSection(
+                icon = Icons.Outlined.Image,
+                title = tr("config.localmeta.title"),
+            ) {
+                val saved by viewModel.scraperCredentials.collectAsState(
+                    initial = com.davidadrianrg.atril.core.localgames.ScraperCredentials(),
+                )
+                var draft by remember(saved) { mutableStateOf(saved) }
+                var justSaved by remember { mutableStateOf(false) }
+                Text(
+                    tr("config.localmeta.hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                @Composable
+                fun field(label: String, value: String, secret: Boolean, onChange: (String) -> Unit) {
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { onChange(it); justSaved = false },
+                        label = { Text(label) },
+                        singleLine = true,
+                        visualTransformation = if (secret) {
+                            androidx.compose.ui.text.input.PasswordVisualTransformation()
+                        } else {
+                            androidx.compose.ui.text.input.VisualTransformation.None
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+                field(tr("config.localmeta.sgdb"), draft.steamGridDbKey, true) { draft = draft.copy(steamGridDbKey = it) }
+                field(tr("config.localmeta.ss_user"), draft.ssUser, false) { draft = draft.copy(ssUser = it) }
+                field(tr("config.localmeta.ss_pw"), draft.ssPassword, true) { draft = draft.copy(ssPassword = it) }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { viewModel.saveScraperCredentials(draft); justSaved = true }, enabled = draft != saved) {
+                        Text(tr("config.localmeta.save"))
+                    }
+                    if (justSaved) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(tr("config.localmeta.saved"), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            }
+
+            // ═══ DOWNLOADS ═══
+            SettingsCategoryHeader(SettingsCategory.DOWNLOADS)
+
+            if (catVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
             // ── Media del juego al descargar (genérica) ───────────────────
             SettingsSection(
                 icon = Icons.Outlined.Image,
@@ -624,7 +812,7 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.DOWNLOADS) {
+            if (catVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
             // ── Descargas ───────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Download,
@@ -668,68 +856,10 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.APPEARANCE) {
-            // ── Launcher: presentación por defecto ──────────────────────
-            val launcherDefault by container.settingsRepository.launcherDefaultDisplay
-                .collectAsState(initial = "card")
-            val launcherScope = androidx.compose.runtime.rememberCoroutineScope()
-            SettingsSection(
-                icon = Icons.Outlined.SportsEsports,
-                title = tr("settings.launcher.title"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tr("settings.launcher.physical_default"), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            tr("settings.launcher.physical_default_desc"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = launcherDefault == "physical",
-                        onCheckedChange = { physical ->
-                            launcherScope.launch {
-                                container.settingsRepository.setLauncherDefaultDisplay(
-                                    if (physical) "physical" else "card",
-                                )
-                            }
-                        },
-                    )
-                }
-                // Medio físico automático: solo se ofrece con el launcher en modo físico y RomM conectado.
-                if (launcherDefault == "physical" && settings.isConfigured) {
-                    val autoPhysical by container.settingsRepository.autoPhysicalMedia.collectAsState(initial = false)
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(tr("settings.launcher.auto_physical"), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                tr("settings.launcher.auto_physical_desc"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = autoPhysical,
-                            onCheckedChange = { on -> launcherScope.launch { container.settingsRepository.setAutoPhysicalMedia(on) } },
-                        )
-                    }
-                }
-            }
-            }
+            // ═══ SYNC ═══
+            SettingsCategoryHeader(SettingsCategory.SYNC)
 
-            if (settingsCat == SettingsCategory.SYNC) {
+            if (catVisible(SettingsCategory.SYNC, settingsSearch)) {
             // ── Sincronización de partidas ──────────────────────────────
             // Guardamos el estado local del toggle para que la UI no parpadee
             // con el valor inicial por defecto mientras carga DataStore.
@@ -1088,156 +1218,7 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.APPEARANCE) {
-            // ── Idioma ─────────────────────────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Public,
-                title = tr("config.language.title"),
-            ) {
-                val languageTag by viewModel.language.collectAsState(initial = "")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        "" to tr("config.language.system"),
-                        "en" to tr("config.language.en"),
-                        "es" to tr("config.language.es"),
-                    ).forEach { (tag, label) ->
-                        FilterChip(
-                            selected = languageTag == tag,
-                            onClick = { viewModel.setLanguage(tag) },
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    tr("config.language.hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            }
-
-            if (settingsCat == SettingsCategory.LOCAL) {
-            // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
-            SettingsSection(
-                icon = Icons.Outlined.Image,
-                title = tr("config.localmeta.title"),
-            ) {
-                val saved by viewModel.scraperCredentials.collectAsState(
-                    initial = com.davidadrianrg.atril.core.localgames.ScraperCredentials(),
-                )
-                var draft by remember(saved) { mutableStateOf(saved) }
-                var justSaved by remember { mutableStateOf(false) }
-                Text(
-                    tr("config.localmeta.hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                @Composable
-                fun field(label: String, value: String, secret: Boolean, onChange: (String) -> Unit) {
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = { onChange(it); justSaved = false },
-                        label = { Text(label) },
-                        singleLine = true,
-                        visualTransformation = if (secret) {
-                            androidx.compose.ui.text.input.PasswordVisualTransformation()
-                        } else {
-                            androidx.compose.ui.text.input.VisualTransformation.None
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                }
-                field(tr("config.localmeta.sgdb"), draft.steamGridDbKey, true) { draft = draft.copy(steamGridDbKey = it) }
-                field(tr("config.localmeta.ss_user"), draft.ssUser, false) { draft = draft.copy(ssUser = it) }
-                field(tr("config.localmeta.ss_pw"), draft.ssPassword, true) { draft = draft.copy(ssPassword = it) }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { viewModel.saveScraperCredentials(draft); justSaved = true }, enabled = draft != saved) {
-                        Text(tr("config.localmeta.save"))
-                    }
-                    if (justSaved) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(tr("config.localmeta.saved"), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            }
-
-            if (settingsCat == SettingsCategory.APPEARANCE) {
-            // ── Temas ──────────────────────────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Star,
-                title = tr("config.theme.title"),
-            ) {
-                val themeId by viewModel.theme.collectAsState(initial = "")
-                val current = com.davidadrianrg.atril.core.theme.AppTheme.fromId(themeId)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.davidadrianrg.atril.core.theme.AppTheme.entries.forEach { t ->
-                        FilterChip(
-                            selected = current == t,
-                            onClick = { viewModel.setTheme(t) },
-                            label = { Text(tr("config.theme.${t.id}"), style = MaterialTheme.typography.labelMedium) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    tr("config.theme.hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // ── Fondo del launcher ────────────────────────────────────
-            SettingsSection(
-                icon = Icons.Outlined.Wallpaper,
-                title = tr("config.launcher_bg.title"),
-            ) {
-                val bg by viewModel.launcherBackground.collectAsState(initial = "blur")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = bg == "blur",
-                        onClick = { viewModel.setLauncherBackground("blur") },
-                        label = { Text(tr("config.launcher_bg.blur"), style = MaterialTheme.typography.labelMedium) },
-                    )
-                    FilterChip(
-                        selected = bg == "solid",
-                        onClick = { viewModel.setLauncherBackground("solid") },
-                        label = { Text(tr("config.launcher_bg.solid"), style = MaterialTheme.typography.labelMedium) },
-                    )
-                    FilterChip(
-                        selected = bg == "fanart",
-                        onClick = { viewModel.setLauncherBackground("fanart") },
-                        label = { Text(tr("config.launcher_bg.fanart"), style = MaterialTheme.typography.labelMedium) },
-                    )
-                }
-                if (bg == "blur") {
-                    val blur by viewModel.launcherBlur.collectAsState(initial = 28f)
-                    var blurLocal by remember(blur) { mutableStateOf(blur) }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        tr("config.launcher_bg.blur_strength", (blurLocal / 28f * 100).toInt()),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    androidx.compose.material3.Slider(
-                        value = blurLocal,
-                        onValueChange = { blurLocal = it },
-                        onValueChangeFinished = { viewModel.setLauncherBlur(blurLocal) },
-                        valueRange = 0f..28f,
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    tr("config.launcher_bg.hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            }
-
-            if (settingsCat == SettingsCategory.SYNC) {
+            if (catVisible(SettingsCategory.SYNC, settingsSearch)) {
             // ── Retención de copias de save ─────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.History,
@@ -1349,25 +1330,77 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.APPEARANCE) {
-            // ── Controles (mando / teclado) ────────────────────────────
+            // ═══ ADVANCED ═══
+            SettingsCategoryHeader(SettingsCategory.ADVANCED)
+
+            if (catVisible(SettingsCategory.ADVANCED, settingsSearch)) {
+            // ── ES-DE Data Dir ───────────────────────────────────────────
             SettingsSection(
-                icon = Icons.Outlined.SportsEsports,
-                title = tr("controls.title"),
+                icon = Icons.Outlined.Image,
+                title = tr("settings.esde.title"),
             ) {
-                listOf("controls.dpad", "controls.select", "controls.details", "controls.search", "controls.favorite", "controls.shoulders", "controls.back", "controls.menu").forEach { k ->
-                    Text(tr(k), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp))
+                // Toggle maestro: oculta la función de exportación a ES-DE
+                var esdeEnabledLocal by remember { mutableStateOf<Boolean?>(null) }
+                val esdeEnabled by container.settingsRepository.esdeExportEnabled.collectAsState(initial = false)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(tr("settings.esde.use"), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            tr("settings.esde.use_hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = esdeEnabledLocal ?: esdeEnabled,
+                        onCheckedChange = { enabled ->
+                            esdeEnabledLocal = enabled
+                            viewModel.setEsdeExportEnabled(enabled)
+                        },
+                    )
                 }
+                if (esdeEnabledLocal ?: esdeEnabled) {
+                OutlinedTextField(
+                    value = esdeDataDir,
+                    onValueChange = { viewModel.setEsdeDataPath(it) },
+                    label = { Text(tr("android.config.esde_data_dir_label")) },
+                    placeholder = { Text("/storage/emulated/0/ES-DE") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FilledTonalButton(
+                    onClick = { showEsdePicker = true },
+                    modifier = if (portraitPhone) Modifier.fillMaxWidth() else Modifier,
+                ) {
+                    Icon(
+                        Icons.Filled.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(tr("common.select_folder"))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    tr("controls.note"),
+                    tr("android.config.esde_data_hint"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
                 )
+                }
             }
             }
 
-            if (settingsCat == SettingsCategory.ABOUT) {
+            // ═══ ABOUT ═══
+            SettingsCategoryHeader(SettingsCategory.ABOUT)
+
+            if (catVisible(SettingsCategory.ABOUT, settingsSearch)) {
             // ── Actualizaciones ────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Refresh,
@@ -1558,7 +1591,7 @@ fun ConfigScreen(
             Spacer(modifier = Modifier.height(4.dp))
             }
 
-            if (settingsCat == SettingsCategory.ABOUT) {
+            if (catVisible(SettingsCategory.ABOUT, settingsSearch)) {
             SettingsSection(
                 icon = Icons.Outlined.Info,
                 title = tr("settings.about.title"),
@@ -1582,6 +1615,7 @@ fun ConfigScreen(
                 }
             }
             }
+
 
 
             if (settings.isConfigured) {
@@ -1704,27 +1738,54 @@ private fun SettingsSection(
     }
 }
 
+/**
+ * Cabecera de sección (mockup 3): icono ámbar + título en versalitas.
+ * Sustituye a la barra de chips de categorías: todo en una lista scroll.
+ */
 @Composable
-private fun SettingsCategoryBar(selected: SettingsCategory, onSelect: (SettingsCategory) -> Unit) {
+private fun SettingsCategoryHeader(category: SettingsCategory) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.padding(top = 18.dp, bottom = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        SettingsCategory.entries.forEach { c ->
-            androidx.compose.material3.FilterChip(
-                selected = c == selected,
-                onClick = { onSelect(c) },
-                label = { Text(tr(c.labelKey)) },
-                shape = RoundedCornerShape(50),
-                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .padding(5.dp),
+        ) {
+            Icon(
+                imageVector = when (category) {
+                    SettingsCategory.CONNECTION -> Icons.Outlined.CloudQueue
+                    SettingsCategory.STORAGE -> Icons.Outlined.Folder
+                    SettingsCategory.APPEARANCE -> Icons.Outlined.Palette
+                    SettingsCategory.LOCAL -> Icons.Outlined.Gamepad
+                    SettingsCategory.DOWNLOADS -> Icons.Outlined.Download
+                    SettingsCategory.SYNC -> Icons.Outlined.Sync
+                    SettingsCategory.ADVANCED -> Icons.Outlined.Tune
+                    SettingsCategory.ABOUT -> Icons.Outlined.Info
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            tr(category.labelKey),
+            style = MaterialTheme.typography.labelLarge,
+            letterSpacing = 1.6.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
+}
+
+/** Un bloque es visible si el buscador está vacío o su categoría coincide. */
+private fun catVisible(category: SettingsCategory, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return tr(category.labelKey).contains(q, ignoreCase = true) ||
+        category.name.contains(q, ignoreCase = true)
 }
 
 /** Diálogo de selección de cuenta Google (cuentas del dispositivo). */
