@@ -23,11 +23,15 @@ import java.io.IOException
  * Pure JVM so Android and desktop share it. The token is never logged.
  */
 object DeviceAuth {
-    /** Minimal scopes the app needs: library, saves/states, device registration. */
+    /** Scopes que la app necesita: biblioteca, saves/estados, registro de
+     * dispositivo, subida de juegos (chunks + escaneo + renombrado de carpeta). */
     val DEFAULT_SCOPES: List<String> = listOf(
         "me.read", "roms.read", "platforms.read", "collections.read",
         "assets.read", "assets.write", "devices.read", "devices.write",
         "firmware.read",
+        // Subida de juegos: escaneo (tasks.run) y renombrado de la ROM
+        // carpeta tras el primer fichero (roms.write).
+        "tasks.run", "roms.write",
     )
 
     const val CLIENT = "atril"
