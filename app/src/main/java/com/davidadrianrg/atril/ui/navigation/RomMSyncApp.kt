@@ -101,7 +101,10 @@ fun RomMSyncApp(
     // Saves, Emuladores) y desaparecen las secciones de launcher (Jugar, Apps).
     val companionMode by container.settingsRepository.companionMode.collectAsState(initial = false)
     val navItems = (if (saveSyncEnabled) bottomNavItems else bottomNavItems.filter { it != Screen.Sync })
-        .let { if (companionMode) it.filter { s -> s != Screen.Play && s != Screen.Apps } else it }
+        .let { if (companionMode) it.filter { s -> s != Screen.Play } else it }
+    val menuEntriesNow by androidx.compose.runtime.rememberUpdatedState(
+        buildMenuEntries(companionMode, saveSyncEnabled),
+    )
 
     // Si el usuario desactiva el sync mientras está en esa pestaña, lo
     // devolvemos a Biblioteca para no dejar un destino inalcanzable.
@@ -207,6 +210,7 @@ fun RomMSyncApp(
         com.davidadrianrg.atril.ui.screens.LauncherMenuOverlay(
             visible = appMenuOpen && !immersive,
             items = navItems,
+            entries = menuEntriesNow,
             landscape = windowInfo.isLandscape,
             onNavigate = { screen ->
                 appMenuOpen = false
@@ -304,13 +308,59 @@ private fun navigateTo(route: String, navController: NavHostController) {
     }
 }
 
-// Order: Library (home) → Platforms → Downloads → Sync → Config
+/**
+ * Menú overlay agrupado: JUGAR / BIBLIOTECA / SISTEMA con descripciones.
+ * El orden y los grupos son los del mockup aprobado.
+ */
+private fun buildMenuEntries(companionMode: Boolean, saveSyncEnabled: Boolean): List<com.davidadrianrg.atril.ui.screens.MenuEntry> {
+    val play = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Play, "MENU.JUGAR",
+        com.davidadrianrg.atril.core.i18n.tr("menu.play.desc"),
+    )
+    val apps = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Apps, "MENU.JUGAR",
+        com.davidadrianrg.atril.core.i18n.tr("menu.apps.desc"),
+    )
+    val library = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Library, "MENU.BIBLIOTECA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.library.desc"),
+    )
+    val downloads = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Downloads, "MENU.BIBLIOTECA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.downloads.desc"),
+    )
+    val emulators = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Emulators, "MENU.BIBLIOTECA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.emulators.desc"),
+    )
+    val platforms = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Platforms, "MENU.BIBLIOTECA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.platforms.desc"),
+    )
+    val sync = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Sync, "MENU.BIBLIOTECA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.sync.desc"),
+    )
+    val config = com.davidadrianrg.atril.ui.screens.MenuEntry(
+        Screen.Config, "MENU.SISTEMA",
+        com.davidadrianrg.atril.core.i18n.tr("menu.config.desc"),
+    )
+    return buildList {
+        if (!companionMode) { add(play); add(apps) }
+        add(library)
+        add(downloads)
+        if (saveSyncEnabled) add(sync)
+        add(emulators)
+        add(platforms)
+        add(config)
+    }
+}
+
+// Orden estilo Lemuroid/Beacon: 4 pestañas. Apps, Emuladores, Plataformas
+// y Sync viven en el menú overlay (Lemuroid las esconde igual).
 private val bottomNavItems = listOf(
     Screen.Play,
-    Screen.Apps,
-    Screen.Emulators,
     Screen.Library,
-    Screen.Platforms,
-    Screen.Sync,
+    Screen.Downloads,
     Screen.Config,
 )

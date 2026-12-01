@@ -802,6 +802,13 @@ internal fun LauncherPill(label: String, selected: Boolean, onClick: () -> Unit)
  * En horizontal entra por la izquierda; en vertical sube desde abajo (al
  * alcance del pulgar). Se cierra tocando fuera, con el botón o con Atrás.
  */
+/** Entrada del menú overlay: pantalla + grupo + descripción. */
+internal data class MenuEntry(
+    val screen: com.davidadrianrg.atril.ui.navigation.Screen,
+    val group: String,
+    val desc: String,
+)
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun LauncherMenuOverlay(
@@ -811,7 +818,13 @@ internal fun LauncherMenuOverlay(
     onNavigate: (Screen) -> Unit,
     onDismiss: () -> Unit,
     currentRoute: String? = null,
+    /** Lista agrupada completa; si es null se usa [items] plano (legacy). */
+    entries: List<MenuEntry>? = null,
 ) {
+    val grouped = entries ?: items.map {
+        MenuEntry(it, "MENÚ", "")
+    }
+    val flatScreens = grouped.map { it.screen }
     // Al abrir con el mando, el foco debe entrar en el menú; si no, el D-pad
     // sigue moviendo el carrusel que hay detrás.
     // Navegación con mando SIN depender del foco de Compose: el overlay suele
@@ -838,7 +851,7 @@ internal fun LauncherMenuOverlay(
     }
     androidx.compose.runtime.LaunchedEffect(visible) {
         focusedIndex = if (visible) {
-            items.indexOfFirst { it.route == currentRoute }.takeIf { it >= 0 } ?: 0
+            flatScreens.indexOfFirst { it.route == currentRoute }.takeIf { it >= 0 } ?: 0
         } else {
             -1
         }
@@ -851,7 +864,7 @@ internal fun LauncherMenuOverlay(
         }
     }
     androidx.compose.runtime.LaunchedEffect(focusedIndex, visible) {
-        if (visible && focusedIndex in items.indices) {
+        if (visible && focusedIndex in flatScreens.indices) {
             bringRequests.getOrNull(focusedIndex)?.bringIntoView()
         }
     }
@@ -933,7 +946,18 @@ internal fun LauncherMenuOverlay(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                items.forEachIndexed { index, screen ->
+                var lastGroup: String? = null
+                grouped.forEachIndexed { index, entry ->
+                    val screen = entry.screen
+                    if (entry.group != lastGroup) {
+                        lastGroup = entry.group
+                        Text(
+                            entry.group,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.2.sp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                            modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
+                        )
+                    }
                     val selected = screen.route == currentRoute
                     val padHighlighted = visible && index == focusedIndex
                     Row(
@@ -977,13 +1001,23 @@ internal fun LauncherMenuOverlay(
                             )
                         }
                         Spacer(Modifier.width(14.dp))
-                        Text(
-                            screen.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else LauncherCream,
-                        )
-                        Spacer(Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                screen.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else LauncherCream,
+                            )
+                            grouped.getOrNull(index)?.desc?.takeIf { it.isNotBlank() }?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LauncherCream.copy(alpha = 0.45f),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         if (selected) {
                             Box(
                                 Modifier
