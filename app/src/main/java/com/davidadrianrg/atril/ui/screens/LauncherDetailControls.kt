@@ -18,6 +18,15 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable as androidClickable
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
@@ -350,56 +359,9 @@ internal fun rememberLauncherDetailControls(
 /** Sección del detalle con los controles del launcher. */
 @Composable
 internal fun LauncherControlsSection(controls: LauncherDetailControls) {
-    var showSavesPicker by remember { mutableStateOf(false) }
-    var savedFeedback by remember { mutableStateOf(false) }
-    var savesDraft by remember(controls.savesPathOverride) {
-        mutableStateOf(controls.savesPathOverride?.takeIf { it.isNotBlank() } ?: controls.platformSavesPath)
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (controls.launchable) {
-            // ── Saves: carpeta o fichero del juego (default = plataforma) ──
-            Panel {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("launcher.saves.title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (controls.savesPathOverride?.isNotBlank() == true) tr("android.library.saves_path_custom")
-                        else tr("android.library.saves_path_inherited"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = savesDraft,
-                        onValueChange = { savesDraft = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().dpadIme(),
-                        label = { Text(tr("launcher.saves.path")) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showSavesPicker = true }) {
-                            Text(tr("onboarding.storage.pick"))
-                        }
-                        Button(
-                            onClick = {
-                                controls.onSavesPathOverrideChange(savesDraft.trim().ifBlank { null })
-                                savedFeedback = true
-                            },
-                        ) { Text(tr("common.save")) }
-                        TextButton(onClick = {
-                            savesDraft = controls.platformSavesPath
-                            savedFeedback = false
-                            controls.onSavesPathOverrideChange(null)
-                        }) { Text(tr("launcher.saves.reset")) }
-                    }
-                    if (savedFeedback) {
-                        Text(
-                            tr("launcher.saves.saved"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
+    var showSavesDialog by remember { mutableStateOf(false) }
+    var showCoverDialog by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         controls.onPlay?.let { onPlay ->
             Button(
                 onClick = onPlay,
@@ -418,139 +380,259 @@ internal fun LauncherControlsSection(controls: LauncherDetailControls) {
             }
         }
 
-        Text(
-            tr("launcher.display.title"),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
-                .padding(4.dp)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            listOf(
-                LauncherDisplayMode.CARD to tr("launcher.display.card"),
-                LauncherDisplayMode.PHYSICAL to tr("launcher.display.physical"),
-            ).forEach { (mode, label) ->
-                val selected = controls.displayMode == mode
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            controls.onDisplayModeChange(mode)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        // ═══ MEDIA ═══
+        GroupLabel(tr("launcher.group.media"))
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Presentación (cover/cartucho)
+                LauncherOptionRow(
+                    icon = Icons.Outlined.Image,
+                    title = tr("launcher.display.title"),
+                    value = when (controls.displayMode) {
+                        LauncherDisplayMode.CARD -> tr("launcher.display.card")
+                        LauncherDisplayMode.PHYSICAL -> tr("launcher.display.physical")
+                    },
+                    onClick = {
+                        controls.onDisplayModeChange(
+                            if (controls.displayMode == LauncherDisplayMode.CARD) LauncherDisplayMode.PHYSICAL else LauncherDisplayMode.CARD,
+                        )
+                    },
+                )
+                // Medio físico (estado + descarga)
+                LauncherOptionRow(
+                    icon = Icons.Outlined.Inventory2,
+                    title = tr("launcher.physical.title"),
+                    sub = when {
+                        controls.physicalMediaCached -> tr("launcher.physical.cached")
+                        controls.hasRemotePhysicalMedia && controls.displayMode == LauncherDisplayMode.PHYSICAL ->
+                            tr("launcher.physical.needs_download")
+                        controls.hasRemotePhysicalMedia -> tr("launcher.physical.available")
+                        else -> tr("launcher.physical.none")
+                    },
+                    value = if (controls.hasRemotePhysicalMedia) {
+                        if (controls.physicalMediaDownloading) tr("launcher.physical.downloading")
+                        else tr("launcher.physical.download")
+                    } else "",
+                    enabled = controls.hasRemotePhysicalMedia && !controls.physicalMediaDownloading,
+                    onClick = controls.onDownloadPhysicalMedia,
+                )
+                // Carátula personalizada
+                LauncherOptionRow(
+                    icon = Icons.Outlined.PhotoSizeSelectLarge,
+                    title = tr("launcher.cover.title"),
+                    value = if (controls.coverOverride != null) tr("launcher.cover.custom") else "",
+                    onClick = { showCoverDialog = true },
+                )
+                // Fondo
+                LauncherOptionRow(
+                    icon = Icons.Outlined.Wallpaper,
+                    title = tr("launcher.media.background"),
+                    onClick = controls.onPickBackground,
+                )
+                // Buscar media
+                val scrapeUi = controls.scrape
+                val scrapeRunning = scrapeUi is ScrapeUi.Running
+                LauncherOptionRow(
+                    icon = Icons.Outlined.Search,
+                    title = if (scrapeUi is ScrapeUi.Finished && !scrapeUi.found) tr("scrape.retry") else tr("scrape.action"),
+                    sub = when (scrapeUi) {
+                        is ScrapeUi.Running -> scrapeUi.text
+                        is ScrapeUi.Finished -> scrapeUi.text
+                        null -> tr("scrape.explain")
+                    },
+                    value = if (scrapeRunning) tr("common.working") else "",
+                    enabled = !scrapeRunning,
+                    onClick = controls.onRequestScrape,
+                )
+            }
+        }
+
+        // ═══ SAVES ═══
+        if (controls.launchable) {
+            GroupLabel(tr("launcher.group.saves"))
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Save,
+                        title = tr("launcher.saves.path"),
+                        sub = if (controls.savesPathOverride?.isNotBlank() == true) tr("android.library.saves_path_custom")
+                        else tr("android.library.saves_path_inherited"),
+                        value = controls.savesPathOverride?.takeIf { it.isNotBlank() } ?: controls.platformSavesPath,
+                        onClick = { showSavesDialog = true },
                     )
                 }
             }
         }
 
-        val status = when {
-            controls.physicalMediaCached -> tr("launcher.physical.cached")
-            controls.hasRemotePhysicalMedia && controls.displayMode == LauncherDisplayMode.PHYSICAL ->
-                tr("launcher.physical.needs_download")
-            controls.hasRemotePhysicalMedia -> tr("launcher.physical.available")
-            else -> tr("launcher.physical.none")
+        // ═══ EMULADOR ═══
+        GroupLabel(tr("launcher.group.emulator"))
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                EmulatorPicker(controls)
+                if (controls.showRetroArchCore) RetroArchCorePicker(controls)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (controls.physicalMediaCached) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(18.dp),
+
+        // ═══ APP ANDROID ═══
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AppLinkSection(controls)
+            }
+        }
+
+        if (showSavesDialog) {
+            SavesPathDialog(
+                controls = controls,
+                onDismiss = { showSavesDialog = false },
+            )
+        }
+        if (showCoverDialog) {
+            CoverSourceDialog(
+                controls = controls,
+                onDismiss = { showCoverDialog = false },
+            )
+        }
+    }
+}
+
+/** Etiqueta de grupo en versalitas con acento (mockup "Game Options"). */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        letterSpacing = 2.sp,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
+/** Fila de opción: icono ámbar + título (+sub) + valor a la derecha. */
+@Composable
+private fun LauncherOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    sub: String? = null,
+    value: String = "",
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .androidClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .padding(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            sub?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        value.takeIf { it.isNotBlank() }?.let {
+            Spacer(Modifier.width(8.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Diálogo: ruta de saves (campo + picker + guardar/reset). */
+@Composable
+private fun SavesPathDialog(
+    controls: LauncherDetailControls,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember(controls.savesPathOverride) {
+        mutableStateOf(controls.savesPathOverride?.takeIf { it.isNotBlank() } ?: controls.platformSavesPath)
+    }
+    var showPicker by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("launcher.saves.title")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().dpadIme(),
+                    label = { Text(tr("launcher.saves.path")) },
                 )
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                status,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (controls.hasRemotePhysicalMedia) {
-            when {
-                controls.physicalMediaDownloading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(tr("launcher.physical.downloading"), style = MaterialTheme.typography.bodySmall)
-                }
-                controls.physicalMediaCached -> TextButton(onClick = controls.onDownloadPhysicalMedia) {
-                    Text(tr("launcher.physical.redownload"))
-                }
-                else -> FilledTonalButton(
-                    onClick = controls.onDownloadPhysicalMedia,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("launcher.physical.download"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showPicker = true }) { Text(tr("onboarding.storage.pick")) }
+                    TextButton(onClick = { draft = controls.platformSavesPath }) { Text(tr("launcher.saves.reset")) }
                 }
             }
-        }
-
-        if (!controls.hasRemotePhysicalMedia) {
-            val ui = controls.scrape
-            val running = ui is ScrapeUi.Running
-            FilledTonalButton(
-                onClick = controls.onRequestScrape,
-                enabled = !running,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (running) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(if (ui is ScrapeUi.Finished && !ui.found) tr("scrape.retry") else tr("scrape.action"))
-            }
-            Text(
-                when (ui) {
-                    is ScrapeUi.Running -> ui.text
-                    is ScrapeUi.Finished -> ui.text
-                    null -> tr("scrape.explain")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (ui is ScrapeUi.Finished && !ui.found) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-
-        EmulatorPicker(controls)
-        if (controls.showRetroArchCore) RetroArchCorePicker(controls)
-        AppLinkSection(controls)
-
-    if (showSavesPicker) {
+        },
+        confirmButton = {
+            Button(onClick = {
+                controls.onSavesPathOverrideChange(draft.trim().ifBlank { null })
+                onDismiss()
+            }) { Text(tr("common.save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("common.cancel")) } },
+    )
+    if (showPicker) {
         com.davidadrianrg.atril.ui.components.FolderPickerDialog(
-            initialPath = savesDraft.ifBlank { controls.platformSavesPath },
-            onDismiss = { showSavesPicker = false },
+            initialPath = draft.ifBlank { controls.platformSavesPath },
+            onDismiss = { showPicker = false },
             onSelect = { path ->
-                savesDraft = path
-                showSavesPicker = false
+                draft = path
+                showPicker = false
                 controls.onSavesPathOverrideChange(path)
             },
             selectFiles = true,
         )
     }
-    }
 }
+
+/** Diálogo: fuente de carátula (fichero, buscar o quitar). */
+@Composable
+private fun CoverSourceDialog(
+    controls: LauncherDetailControls,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("launcher.cover.title")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = controls.onPickCoverFile, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("launcher.cover.pick"))
+                }
+                OutlinedButton(onClick = controls.onPickCoverMedia, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("launcher.cover.search"))
+                }
+                if (controls.coverOverride != null) {
+                    TextButton(onClick = {
+                        controls.onClearCover()
+                        onDismiss()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr("launcher.cover.clear"))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("common.cancel")) } },
+    )
+}
+
 
 /** Vincula el juego con la app Android instalada (para juegos descargados de RomM). */
 @Composable
