@@ -804,7 +804,7 @@ internal fun LauncherPill(label: String, selected: Boolean, onClick: () -> Unit)
  * alcance del pulgar). Se cierra tocando fuera, con el botón o con Atrás.
  */
 /** Entrada del menú overlay: pantalla + grupo + descripción. */
-internal data class MenuEntry(
+data class MenuEntry(
     val screen: com.davidadrianrg.atril.ui.navigation.Screen,
     val group: String,
     val desc: String,
@@ -953,7 +953,7 @@ internal fun LauncherMenuOverlay(
                     if (entry.group != lastGroup) {
                         lastGroup = entry.group
                         Text(
-                            entry.group,
+                            tr(entry.group),
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.2.sp),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                             modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
@@ -979,7 +979,7 @@ internal fun LauncherMenuOverlay(
                             .focusRing()
                             .clip(RoundedCornerShape(16.dp))
                             .background(
-                                if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f)
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                 else if (padHighlighted) LauncherCream.copy(alpha = 0.10f)
                                 else Color.Transparent,
                             )
@@ -999,15 +999,15 @@ internal fun LauncherMenuOverlay(
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (selected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.14f)
-                                    else LauncherCream.copy(alpha = 0.06f),
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 if (selected) screen.selectedIcon else screen.icon,
                                 contentDescription = null,
-                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else LauncherCream.copy(alpha = 0.85f),
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                                 modifier = Modifier.size(20.dp),
                             )
                         }

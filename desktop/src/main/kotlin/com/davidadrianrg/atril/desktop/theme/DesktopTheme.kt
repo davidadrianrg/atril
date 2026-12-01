@@ -66,8 +66,24 @@ private fun scheme(
     )
 }
 
+/**
+ * Esquema del launcher (mockup): base oscura cálida fija (Warm Archive) con el
+ * ACENTO del tema seleccionado. Paridad exacta con Android (launcherSchemeFor).
+ */
 fun colorSchemeFor(theme: AppTheme): ColorScheme =
-    scheme(ThemePalettes.of(theme), theme.isLight)
+    scheme(ThemePalettes.of(AppTheme.WARM_ARCHIVE), false).let { base ->
+        val p = ThemePalettes.of(theme)
+        base.copy(
+            primary = c(p.primary), onPrimary = c(p.onPrimary),
+            primaryContainer = c(p.primaryContainer), onPrimaryContainer = c(p.onPrimaryContainer),
+            secondary = c(p.secondary), onSecondary = c(p.onSecondary),
+            secondaryContainer = c(p.secondaryContainer), onSecondaryContainer = c(p.onSecondaryContainer),
+            tertiary = c(p.tertiary), onTertiary = c(p.onTertiary),
+            tertiaryContainer = c(p.tertiaryContainer), onTertiaryContainer = c(p.onTertiaryContainer),
+            error = c(p.error), onError = c(p.onError),
+            errorContainer = c(p.errorContainer), onErrorContainer = c(p.onErrorContainer),
+        )
+    }
 
 /** Colores del lanzador que no existen en Material; siguen al tema activo. */
 val LocalLauncherColors = androidx.compose.runtime.staticCompositionLocalOf {
@@ -157,7 +173,7 @@ val DesktopTypography = Typography(
 
 @Composable
 fun RomMSyncDesktopTheme(theme: AppTheme = AppTheme.DEFAULT, content: @Composable () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalLauncherColors provides ThemePalettes.of(theme)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLauncherColors provides ThemePalettes.of(AppTheme.WARM_ARCHIVE)) {
         MaterialTheme(
             colorScheme = colorSchemeFor(theme),
             typography = DesktopTypography,

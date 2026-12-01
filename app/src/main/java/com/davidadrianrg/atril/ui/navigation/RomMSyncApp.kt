@@ -247,6 +247,7 @@ fun RomMSyncApp(
                 startInUpdates = startInUpdates,
                 configCategoryRequest = configCategoryRequest,
                 menuItems = navItems,
+                menuEntries = menuEntriesNow,
                 onNavigate = { route -> navigateTo(route, navController) },
                 modifier = Modifier
                     .weight(1f)
@@ -286,6 +287,7 @@ private fun AppNavHost(
     startInUpdates: Boolean,
     configCategoryRequest: ConfigCategoryRequest?,
     menuItems: List<Screen>,
+    menuEntries: List<com.davidadrianrg.atril.ui.screens.MenuEntry>,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -303,6 +305,7 @@ private fun AppNavHost(
                 onOpenDownloads = { navController.navigate(Screen.Downloads.route) },
                 onOpenLibrary = { navController.navigate(Screen.Library.route) },
                 menuItems = menuItems,
+                menuEntries = menuEntries,
                 onNavigate = { screen -> onNavigate(screen.route) },
             )
         }

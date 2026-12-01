@@ -147,6 +147,8 @@ fun PlayScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     menuItems: List<Screen> = emptyList(),
+    /** Menú agrupado completo (mockup): JUGAR / BIBLIOTECA / SISTEMA. */
+    menuEntries: List<com.davidadrianrg.atril.ui.screens.MenuEntry> = emptyList(),
     onNavigate: (Screen) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -927,6 +929,7 @@ fun PlayScreen(
         LauncherMenuOverlay(
             visible = menuOpen,
             items = menuItems,
+            entries = menuEntries.ifEmpty { null },
             landscape = landscape,
             onNavigate = { screen ->
                 menuOpen = false
