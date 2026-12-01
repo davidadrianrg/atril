@@ -21,7 +21,9 @@ dependencies {
     api(libs.moshi.kotlin)
 
     // QR code generation (pure JVM, no Android deps)
-    api("com.google.zxing:core:3.5.3")
+    // Vendido localmente: Maven Central devuelve 429/404 intermitentes en CI
+    // (dos runs fallados por esto). Apache-2.0, redistribuible.
+    api(files("../libs/zxing-core-3.5.3.jar"))
 
     // Coroutines
     api(libs.kotlinx.coroutines.core)
