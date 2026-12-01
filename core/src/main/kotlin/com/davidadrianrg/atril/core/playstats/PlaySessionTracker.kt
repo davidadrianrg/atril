@@ -63,6 +63,9 @@ class PlaySessionTracker(
     @Synchronized
     fun isRunning(): Boolean = runningRomId != null
 
+    /** ROM con sesión activa (para el banner "partida en curso" al volver). */
+    fun runningRomIdOrNull(): Int? = runningRomId
+
     companion object {
         /** Duración mínima para contar una partida: 5 s. */
         const val MIN_SESSION_MS: Long = 5000L

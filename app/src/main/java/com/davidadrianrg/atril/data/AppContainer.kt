@@ -120,6 +120,7 @@ class AppContainer(private val appContext: Context) {
             conflictPolicy = com.davidadrianrg.atril.core.sync.ConflictPolicy.ASK,
             appContext = appContext,
         )
+        // Banner "partida en curso" (mockup fase D): refleja la sesión activa.
 
     /**
      * Pull de saves previo al lanzamiento (tope duro de 8 s). Lo comparten la

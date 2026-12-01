@@ -558,6 +558,27 @@ fun PlayScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
+            // Banner "partida en curso" (mockup fase D): al volver de un juego
+            // con la sesión aún abierta, sync de saves a un toque.
+            val sessionRomId by container.playStats.sessionRunning.collectAsState()
+            if (sessionRomId != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(LauncherCream.copy(alpha = 0.08f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(LauncherAmber))
+                    Spacer(Modifier.width(10.dp))
+                    Text(tr("play.session.running"), style = MaterialTheme.typography.bodyMedium, color = LauncherCream, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { container.saveSyncManager.triggerSync() }) {
+                        Text(tr("play.session.sync_now"), color = LauncherAmber)
+                    }
+                }
+            }
             LauncherHeader(
                 count = visibleItems.size,
                 filters = {

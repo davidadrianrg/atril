@@ -55,7 +55,12 @@ class PlayStatsRepository(
     /** Empieza a contar la partida de [romId]. */
     fun beginSession(romId: Int) {
         tracker.begin(romId)
+        _sessionRunning.value = romId
     }
+
+    /** ROM con partida activa (para el banner "partida en curso" de Play). */
+    val sessionRunning: kotlinx.coroutines.flow.StateFlow<Int?> get() = _sessionRunning
+    private val _sessionRunning = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 
     /**
      * Cierra la partida en curso. Sin sesión abierta no hace nada (doble
