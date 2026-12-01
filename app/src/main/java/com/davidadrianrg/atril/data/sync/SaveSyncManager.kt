@@ -46,7 +46,10 @@ class SaveSyncManager(
 
         workManager.enqueueUniqueWork(
             SaveSyncWorker.WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            // REPLACE: si quedó un trabajo atascado en cola (red que no
+            // satisfizo el constraint, proceso muerto a mitad), el reintento
+            // del usuario lo sustituye en vez de quedarse "Esperando…" eterno.
+            ExistingWorkPolicy.REPLACE,
             request,
         )
     }

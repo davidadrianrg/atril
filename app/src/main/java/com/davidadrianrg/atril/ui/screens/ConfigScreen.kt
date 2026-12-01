@@ -300,34 +300,6 @@ fun ConfigScreen(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                TextButton(onClick = { showManualToken = !showManualToken }) {
-                    Text(tr("romm.advanced_token"))
-                }
-                if (showManualToken) {
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text(tr("settings.server.api_key")) },
-                    placeholder = { Text("rmm_...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().dpadIme(),
-                    shape = RoundedCornerShape(12.dp),
-                    visualTransformation = if (apiKeyVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                            Icon(
-                                imageVector = if (apiKeyVisible) Icons.Filled.VisibilityOff
-                                              else Icons.Filled.Visibility,
-                                contentDescription = tr("android.config.api_key_toggle"),
-                            )
-                        }
-                    },
-                )
-                }
             }
             }
 
@@ -1611,22 +1583,6 @@ fun ConfigScreen(
             }
             }
 
-            if (settingsCat == SettingsCategory.CONNECTION) {
-            // ── Guardar (token manual) ─────────────────────────────────
-            if (showManualToken) Button(
-                onClick = {
-                    viewModel.setServerUrl(serverUrl)
-                    viewModel.setApiKey(apiKey)
-                    container.configureApi(serverUrl, apiKey)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-                enabled = serverUrl.isNotBlank() && apiKey.isNotBlank(),
-            ) {
-                Text(tr("android.config.save_button"), style = MaterialTheme.typography.labelLarge)
-            }
 
             if (settings.isConfigured) {
                 Row(
@@ -1647,7 +1603,6 @@ fun ConfigScreen(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
-            }
             }
         }
     }
