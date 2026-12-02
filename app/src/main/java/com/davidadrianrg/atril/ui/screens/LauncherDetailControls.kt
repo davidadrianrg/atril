@@ -497,7 +497,7 @@ internal fun LauncherControlsSection(controls: LauncherDetailControls) {
 
 /** Etiqueta de grupo en versalitas con acento (mockup "Game Options"). */
 @Composable
-private fun GroupLabel(text: String) {
+internal fun GroupLabel(text: String) {
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
@@ -509,7 +509,7 @@ private fun GroupLabel(text: String) {
 
 /** Fila de opción: icono ámbar + título (+sub) + valor a la derecha. */
 @Composable
-private fun LauncherOptionRow(
+internal fun LauncherOptionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     sub: String? = null,

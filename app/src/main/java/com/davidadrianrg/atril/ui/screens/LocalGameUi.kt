@@ -11,7 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.davidadrianrg.atril.ui.components.Panel
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -120,10 +129,18 @@ internal fun LocalGameSheet(
     onSelectDisc: (String) -> Unit = {},
 ) {
     val game = item.localGame ?: return
-    var title by remember(game.id) { mutableStateOf(game.title) }
+    var showRename by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var showDiscs by remember { mutableStateOf(false) }
     val discGroup = item.localDiscGroup
     val discChoice = item.localDiscChoice
+    val scrapeStatusLine = when {
+        scraping -> tr("local.scrape.running")
+        game.scrapeStatus == ScrapeStatus.DONE -> tr("local.scrape.status.done", game.scrapeSource ?: "")
+        game.scrapeStatus == ScrapeStatus.NOT_FOUND -> tr("local.scrape.status.not_found")
+        game.scrapeStatus == ScrapeStatus.FAILED -> tr("local.scrape.status.failed")
+        else -> tr("local.scrape.status.none")
+    }
 
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -133,90 +150,140 @@ internal fun LocalGameSheet(
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // ── Cabecera: plataforma + favorito ──
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    item.platformLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    item.platformLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 2.sp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                     modifier = Modifier.weight(1f),
                 )
                 FavoriteStar(favorite = stats.favorite, onClick = onToggleFavorite)
             }
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(tr("local.add.name")) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    if (title.trim() != game.title && title.isNotBlank()) {
-                        TextButton(onClick = { onRename(title) }) { Text(tr("local.save")) }
-                    }
-                },
-            )
-            Text(tr("local.source_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(tr("local.path", game.path), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            GameStatsRows(stats)
 
-            // Selector de disco: solo para grupos locales multidisco. Cambiar la
-            // elección no lanza nada; el botón Jugar usa el disco elegido.
-            if (discGroup != null && discGroup.discCount > 1) {
-                Text(tr("local.discs.title"), style = MaterialTheme.typography.labelLarge)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                ) {
-                    discGroup.members.forEach { member ->
-                        FilterChip(
-                            selected = (discChoice as? LocalDiscChoice.Disc)?.member?.id == member.id,
-                            onClick = { onSelectDisc(member.id) },
-                            label = { Text(tr("local.disc.number", member.discNumber)) },
-                        )
-                    }
-                    discGroup.playlistPath?.let {
-                        FilterChip(
-                            selected = discChoice is LocalDiscChoice.Playlist,
-                            onClick = { onSelectDisc(LocalDiscGroup.PLAYLIST_CHOICE_ID) },
-                            label = { Text(tr("local.disc.playlist")) },
-                        )
-                    }
-                }
-            }
-
+            // ── Jugar ──
             Button(onClick = onPlay, enabled = item.launchable, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
                 Text(tr("local.play"), fontWeight = FontWeight.Bold)
             }
 
-            Text(
-                when {
-                    scraping -> tr("local.scrape.running")
-                    game.scrapeStatus == ScrapeStatus.DONE -> tr("local.scrape.status.done", game.scrapeSource ?: "")
-                    game.scrapeStatus == ScrapeStatus.NOT_FOUND -> tr("local.scrape.status.not_found")
-                    game.scrapeStatus == ScrapeStatus.FAILED -> tr("local.scrape.status.failed")
-                    else -> tr("local.scrape.status.none")
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onRetryScrape, enabled = !scraping, modifier = Modifier.weight(1f)) {
-                    Text(tr("local.scrape.retry"))
+            // ── GENERAL ──
+            GroupLabel(tr("local.group.general"))
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Edit,
+                        title = tr("local.rename.title"),
+                        value = game.title,
+                        onClick = { showRename = true },
+                    )
+                    if (discGroup != null && discGroup.discCount > 1) {
+                        LauncherOptionRow(
+                            icon = Icons.Outlined.Album,
+                            title = tr("local.discs.title"),
+                            value = if (discChoice is LocalDiscChoice.Disc) tr("local.disc.number", discChoice.member.discNumber)
+                            else tr("local.disc.playlist"),
+                            onClick = { showDiscs = true },
+                        )
+                    }
+                    GameStatsRows(stats)
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Folder,
+                        title = tr("local.path.title"),
+                        value = game.path,
+                        onClick = {},
+                    )
                 }
-                OutlinedButton(onClick = onPickCover, modifier = Modifier.weight(1f)) { Text(tr("local.cover.choose")) }
             }
-            OutlinedButton(onClick = onPickMedia, modifier = Modifier.fillMaxWidth()) {
-                Text(tr("local.media.search"))
+
+            // ── MEDIA ──
+            GroupLabel(tr("launcher.group.media"))
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Search,
+                        title = tr("local.media.search"),
+                        sub = scrapeStatusLine,
+                        enabled = !scraping,
+                        onClick = onRetryScrape,
+                    )
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.PhotoSizeSelectLarge,
+                        title = tr("local.cover.choose"),
+                        onClick = onPickCover,
+                    )
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Image,
+                        title = tr("local.media.search.cover"),
+                        onClick = onPickMedia,
+                    )
+                    LauncherOptionRow(
+                        icon = Icons.Outlined.Delete,
+                        title = tr("local.remove"),
+                        onClick = { confirmRemove = true },
+                    )
+                }
             }
-            TextButton(onClick = { confirmRemove = true }) {
-                Text(tr("local.remove"), color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 
+    if (showRename) {
+        var draft by remember { mutableStateOf(game.title) }
+        AlertDialog(
+            onDismissRequest = { showRename = false },
+            title = { Text(tr("local.rename.title")) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    label = { Text(tr("local.add.name")) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = draft.trim() != game.title && draft.isNotBlank(),
+                    onClick = { showRename = false; onRename(draft.trim()) },
+                ) { Text(tr("local.save")) }
+            },
+            dismissButton = { TextButton(onClick = { showRename = false }) { Text(tr("common.cancel")) } },
+        )
+    }
+    if (showDiscs) {
+        AlertDialog(
+            onDismissRequest = { showDiscs = false },
+            title = { Text(tr("local.discs.title")) },
+            text = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    discGroup?.members?.forEach { member ->
+                        FilterChip(
+                            selected = (discChoice as? LocalDiscChoice.Disc)?.member?.id == member.id,
+                            onClick = { showDiscs = false; onSelectDisc(member.id) },
+                            label = { Text(tr("local.disc.number", member.discNumber)) },
+                        )
+                    }
+                    discGroup?.playlistPath?.let {
+                        FilterChip(
+                            selected = discChoice is LocalDiscChoice.Playlist,
+                            onClick = { showDiscs = false; onSelectDisc(LocalDiscGroup.PLAYLIST_CHOICE_ID) },
+                            label = { Text(tr("local.disc.playlist")) },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showDiscs = false }) { Text(tr("common.cancel")) } },
+        )
+    }
     if (confirmRemove) {
         AlertDialog(
             onDismissRequest = { confirmRemove = false },

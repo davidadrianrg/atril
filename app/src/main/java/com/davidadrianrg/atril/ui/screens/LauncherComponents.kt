@@ -833,7 +833,7 @@ internal fun LauncherMenuOverlay(
     // enruta D-pad/A a PadEvents.menuNav mientras el menú está abierto.
     var focusedIndex by remember { mutableStateOf(-1) }
     val visibleNow = androidx.compose.runtime.rememberUpdatedState(visible)
-    val itemsNow = androidx.compose.runtime.rememberUpdatedState(items)
+    val flatScreensNow = androidx.compose.runtime.rememberUpdatedState(flatScreens)
     val navigateNow = androidx.compose.runtime.rememberUpdatedState(onNavigate)
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.davidadrianrg.atril.ui.input.PadEvents.menuNav.collect { action ->
@@ -843,9 +843,9 @@ internal fun LauncherMenuOverlay(
                     focusedIndex = (if (focusedIndex < 0) 0 else focusedIndex - 1).coerceAtLeast(0)
                 com.davidadrianrg.atril.core.input.PadAction.DOWN ->
                     focusedIndex = (if (focusedIndex < 0) 0 else focusedIndex + 1)
-                        .coerceAtMost(itemsNow.value.lastIndex)
+                        .coerceAtMost(flatScreensNow.value.lastIndex)
                 com.davidadrianrg.atril.core.input.PadAction.SELECT ->
-                    itemsNow.value.getOrNull(focusedIndex)?.let { navigateNow.value(it) }
+                    flatScreensNow.value.getOrNull(focusedIndex)?.let { navigateNow.value(it) }
                 else -> Unit
             }
         }
@@ -859,9 +859,9 @@ internal fun LauncherMenuOverlay(
     }
     // Un requester por entrada: al bajar con el mando, la lista se desplaza
     // sola para que la opción enfocada nunca quede fuera de la pantalla.
-    val bringRequests = remember(items.size) {
+    val bringRequests = remember(grouped.size) {
         androidx.compose.runtime.mutableStateListOf<androidx.compose.foundation.relocation.BringIntoViewRequester>().apply {
-            repeat(items.size) { add(androidx.compose.foundation.relocation.BringIntoViewRequester()) }
+            repeat(grouped.size) { add(androidx.compose.foundation.relocation.BringIntoViewRequester()) }
         }
     }
     androidx.compose.runtime.LaunchedEffect(focusedIndex, visible) {
