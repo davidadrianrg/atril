@@ -127,14 +127,13 @@ val LocalLauncherColors = androidx.compose.runtime.staticCompositionLocalOf {
 
 @Composable
 fun RomMSyncTheme(
-    // La identidad de la app es SIEMPRE oscura y cálida (mockup): el tema
-    // elegido solo decide el acento. El tema claro sigue disponible para
-    // pantallas de contenido a través de lightSchemeFor desde código.
+    // La identidad del launcher sigue la ESTRUCTURA del mockup con la
+    // paleta del tema activo (oscuro en Warm/Midnight, papel en Crimson).
     darkTheme: Boolean = true,
     theme: AppTheme = AppTheme.DEFAULT,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = launcherSchemeFor(theme)
+    val colorScheme = if (theme.isLight) lightSchemeFor(theme) else darkSchemeFor(theme)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -143,12 +142,12 @@ fun RomMSyncTheme(
             // Edge-to-edge: barras transparentes, solo ajustamos el contraste
             // de los iconos según el tema activo.
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = false
-            insetsController.isAppearanceLightNavigationBars = false
+            insetsController.isAppearanceLightStatusBars = theme.isLight
+            insetsController.isAppearanceLightNavigationBars = theme.isLight
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLauncherColors provides ThemePalettes.of(AppTheme.WARM_ARCHIVE)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLauncherColors provides ThemePalettes.of(theme)) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
