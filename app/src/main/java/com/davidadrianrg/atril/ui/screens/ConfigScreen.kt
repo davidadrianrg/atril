@@ -287,7 +287,7 @@ fun ConfigScreen(
             }
 
             // ═══ CONNECTION ═══
-            SettingsCategoryHeader(SettingsCategory.CONNECTION)
+            SettingsCategoryHeader(SettingsCategory.CONNECTION, settingsSearch)
 
             if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
             // ── Servidor ────────────────────────────────────────────────
@@ -473,7 +473,7 @@ fun ConfigScreen(
             }
 
             // ═══ STORAGE ═══
-            SettingsCategoryHeader(SettingsCategory.STORAGE)
+            SettingsCategoryHeader(SettingsCategory.STORAGE, settingsSearch)
 
             if (catVisible(SettingsCategory.STORAGE, settingsSearch)) {
             // ── Almacenamiento ──────────────────────────────────────────
@@ -559,7 +559,7 @@ fun ConfigScreen(
             }
 
             // ═══ APPEARANCE ═══
-            SettingsCategoryHeader(SettingsCategory.APPEARANCE)
+            SettingsCategoryHeader(SettingsCategory.APPEARANCE, settingsSearch)
 
             if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
             // ── Launcher: presentación por defecto ──────────────────────
@@ -743,7 +743,7 @@ fun ConfigScreen(
             }
 
             // ═══ LOCAL ═══
-            SettingsCategoryHeader(SettingsCategory.LOCAL)
+            SettingsCategoryHeader(SettingsCategory.LOCAL, settingsSearch)
 
             if (catVisible(SettingsCategory.LOCAL, settingsSearch)) {
             // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
@@ -793,7 +793,7 @@ fun ConfigScreen(
             }
 
             // ═══ DOWNLOADS ═══
-            SettingsCategoryHeader(SettingsCategory.DOWNLOADS)
+            SettingsCategoryHeader(SettingsCategory.DOWNLOADS, settingsSearch)
 
             if (catVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
             // ── Media del juego al descargar (genérica) ───────────────────
@@ -905,7 +905,7 @@ fun ConfigScreen(
             }
 
             // ═══ SYNC ═══
-            SettingsCategoryHeader(SettingsCategory.SYNC)
+            SettingsCategoryHeader(SettingsCategory.SYNC, settingsSearch)
 
             if (catVisible(SettingsCategory.SYNC, settingsSearch)) {
             // ── Sincronización de partidas ──────────────────────────────
@@ -1379,7 +1379,7 @@ fun ConfigScreen(
             }
 
             // ═══ ADVANCED ═══
-            SettingsCategoryHeader(SettingsCategory.ADVANCED)
+            SettingsCategoryHeader(SettingsCategory.ADVANCED, settingsSearch)
 
             if (catVisible(SettingsCategory.ADVANCED, settingsSearch)) {
             // ── ES-DE Data Dir ───────────────────────────────────────────
@@ -1446,7 +1446,7 @@ fun ConfigScreen(
             }
 
             // ═══ ABOUT ═══
-            SettingsCategoryHeader(SettingsCategory.ABOUT)
+            SettingsCategoryHeader(SettingsCategory.ABOUT, settingsSearch)
 
             if (catVisible(SettingsCategory.ABOUT, settingsSearch)) {
             // ── Actualizaciones ────────────────────────────────────────
@@ -1791,7 +1791,8 @@ private fun SettingsSection(
  * Sustituye a la barra de chips de categorías: todo en una lista scroll.
  */
 @Composable
-private fun SettingsCategoryHeader(category: SettingsCategory) {
+private fun SettingsCategoryHeader(category: SettingsCategory, query: String) {
+    if (!catVisible(category, query)) return
     Row(
         Modifier.padding(top = 18.dp, bottom = 6.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

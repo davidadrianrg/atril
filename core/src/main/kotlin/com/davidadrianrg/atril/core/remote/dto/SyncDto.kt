@@ -32,6 +32,14 @@ data class DeviceRegistrationResponse(
 data class NegotiateRequest(
     @Json(name = "device_id") val deviceId: String,
     @Json(name = "saves") val saves: List<ClientSaveState>,
+    /** ROMs instalados en el dispositivo: limita las descargas ofrecidas a ellos. */
+    @Json(name = "rom_ids") val romIds: List<Int>? = null,
+    /**
+     * true = ofrecer también los saves del servidor que el cliente no lista,
+     * aunque este device ya los hubiera sincronizado antes. Sin esto, borrar
+     * (o perder) el save local no se restaura nunca desde la nube.
+     */
+    @Json(name = "restore_unlisted") val restoreUnlisted: Boolean = false,
 )
 
 @JsonClass(generateAdapter = true)

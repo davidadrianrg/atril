@@ -208,6 +208,8 @@ class SyncCoordinator(
         val negotiateRequest = NegotiateRequest(
             deviceId = deviceId,
             saves = clientSaves,
+            romIds = downloadedRoms.map { it.romId },
+            restoreUnlisted = true,
         )
 
         val negotiateResponse: NegotiateResponse = try {
@@ -516,7 +518,12 @@ class SyncCoordinator(
                 )
             }
             val negotiateResponse = api.negotiateSync(
-                NegotiateRequest(deviceId = deviceId, saves = clientSaves),
+                NegotiateRequest(
+                    deviceId = deviceId,
+                    saves = clientSaves,
+                    romIds = listOf(rom.romId),
+                    restoreUnlisted = true,
+                ),
             )
             val downloads = negotiateResponse.operations.filter {
                 it.action == "download" && it.romId == rom.romId
