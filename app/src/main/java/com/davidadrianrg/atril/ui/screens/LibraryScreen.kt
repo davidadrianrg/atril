@@ -1495,7 +1495,9 @@ private fun RomCard(
                 shape = RoundedCornerShape(12.dp),
             )
             .combinedClickable(
-                onClick = {},
+                // Toque corto = abrir detalle (antes no hacía nada: solo el
+                // long-press abría la ficha y el usuario no lo descubría).
+                onClick = { onLongPress(romWithStatus) },
                 onLongClick = { onLongPress(romWithStatus) },
             ),
         contentAlignment = Alignment.Center,

@@ -169,6 +169,14 @@ class DownloadWorker(
                     if (runAttemptCount < 3) Result.retry() else failure(tr("download.http_error", e.code()))
                 }
             }
+        } catch (e: ResumeStalledException) {
+            // La reanudación 206 va anormalmente lenta: se descarta el parcial
+            // y el siguiente intento será una descarga completa a toda velocidad.
+            Log.w(TAG, "Resume stalled at ${e.avgBps / 1024} KB/s — discarding partial and retrying fresh")
+            deletePartialFile(
+                PartialDownload.partFileFor(PathMapper.getRomFile(romsRootPath, platformDirName, fileName)),
+            )
+            if (runAttemptCount < 2) Result.retry() else failure(tr("android.downloads.error_network", (e.message ?: "")))
         } catch (e: IOException) {
             Log.w(TAG, "IO error downloading '$romName', attempt $runAttemptCount", e)
             if (runAttemptCount < 10) {
@@ -314,7 +322,8 @@ class DownloadWorker(
                     completedFile = partFile
                     streamToDisk(body, partFile, totalBytes, offset,
                         romId, romName, fileName, platformSlug,
-                        digest = incrementalDigest)
+                        digest = incrementalDigest,
+                        isResume = isPartialResponse)
                     streamCompleted = true
                 }
             }
@@ -464,6 +473,9 @@ class DownloadWorker(
      * @param totalBytes tamaño total esperado del fichero
      * @param speedBps velocidad de transferencia en bytes/segundo
      */
+    @Volatile
+    private var lastForegroundAtMs = 0L
+
     private suspend fun reportProgress(
         progress: Int,
         indeterminate: Boolean,
@@ -475,6 +487,7 @@ class DownloadWorker(
         totalBytes: Long = 0L,
         speedBps: Long = 0L,
         progressText: String? = null,
+        forceForeground: Boolean = false,
     ) {
         setProgress(workDataOf(
             *identity(),
@@ -490,12 +503,19 @@ class DownloadWorker(
             KEY_SPEED_BPS to speedBps,
         ))
 
-        // Update foreground notification with progress
-        try {
-            val foreInfo = createForegroundInfo(romId, romName, progress, indeterminate, downloadedBytes, totalBytes, speedBps)
-            setForeground(foreInfo)
-        } catch (e: Exception) {
-            // Notification permission may have been revoked mid-download
+        // Actualizar la notificación en primer plano es una llamada binder a
+        // SystemUI: hacerlo en CADA update (2/s) hundía el throughput (~0,35
+        // MB/s medidos vs 31 MB/s de red). Se limita a 1 vez cada 2 s; el
+        // progreso fino va por setProgress (barato).
+        val now = System.currentTimeMillis()
+        if (forceForeground || now - lastForegroundAtMs >= 2_000L) {
+            lastForegroundAtMs = now
+            try {
+                val foreInfo = createForegroundInfo(romId, romName, progress, indeterminate, downloadedBytes, totalBytes, speedBps)
+                setForeground(foreInfo)
+            } catch (e: Exception) {
+                // Notification permission may have been revoked mid-download
+            }
         }
     }
 
@@ -675,6 +695,7 @@ class DownloadWorker(
         fileName: String,
         platformSlug: String,
         digest: java.security.MessageDigest? = null,
+        isResume: Boolean = false,
     ) {
         var input: java.io.InputStream? = null
         var output: java.io.FileOutputStream? = null
@@ -689,6 +710,12 @@ class DownloadWorker(
             var lastReportTime = System.currentTimeMillis()
             var lastReportBytes = 0L
             var speedBps = 0L
+            val startedAt = System.currentTimeMillis()
+            // Watchdog de reanudación: el 206 de este servidor puede entregar a
+            // ~50 KB/s mientras una descarga nueva (200) va a 30 MB/s. Si en
+            // 20 s el promedio no llega a 256 KB/s, se aborta y se reintenta
+            // desde cero (el parcial se descarta).
+            var resumeStalled = false
             // Flush incremental en HILO APARTE cada ~512 MB: acota el "colgado
             // al 100%" (menos bytes pendientes en el fsync final) SIN parar el
             // bucle de lectura — un fsync en el propio bucle arrancaba la
@@ -721,6 +748,16 @@ class DownloadWorker(
                 }
 
                 val now = System.currentTimeMillis()
+                if (isResume && !resumeStalled) {
+                    val elapsed = now - startedAt
+                    if (elapsed > 20_000L) {
+                        val avgBps = bytesDownloaded * 1000 / elapsed
+                        if (avgBps < 256_000L) {
+                            resumeStalled = true
+                            throw ResumeStalledException(avgBps, elapsed)
+                        }
+                    }
+                }
                 if (totalBytes > 0L) {
                     val progress = (((offset + bytesDownloaded) * 100 / totalBytes)).toInt()
                     // Reportar cada 1% o cada 500ms: barra fluida y velocidad
@@ -766,6 +803,7 @@ class DownloadWorker(
                 100, true, romId, romName, fileName, platformSlug,
                 downloadedBytes = totalBytes, totalBytes = totalBytes,
                 progressText = tr("android.downloads.flushing"),
+                forceForeground = true,
             )
             flushPending?.get()
             output.fd.sync()
@@ -889,3 +927,9 @@ class DownloadWorker(
         private const val NOTIFICATION_ID_BASE = 100_000
     }
 }
+
+/** La reanudación (206) queda por debajo del umbral de velocidad y se abandona. */
+private class ResumeStalledException(
+    val avgBps: Long,
+    val elapsedMs: Long,
+) : java.io.IOException("resume stalled: ${avgBps / 1024} KB/s after ${elapsedMs / 1000}s")
