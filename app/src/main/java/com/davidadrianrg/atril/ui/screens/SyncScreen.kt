@@ -522,7 +522,10 @@ fun SyncScreen() {
                             .widthIn(min = 240.dp)
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        enabled = settings.isConfigured && !isRunning,
+                        // Pending también habilitado: REPLACE cancela el trabajo
+                        // anterior. Antes un job huérfano en "Queued..." dejaba
+                        // el botón deshabilitado para siempre.
+                        enabled = settings.isConfigured && syncState !is SyncState.Running,
                     ) {
                         if (isRunning) {
                             CircularProgressIndicator(

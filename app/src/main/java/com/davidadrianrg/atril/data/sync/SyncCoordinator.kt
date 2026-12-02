@@ -10,6 +10,7 @@ import com.davidadrianrg.atril.core.remote.RomMApiService
 import com.davidadrianrg.atril.core.remote.dto.ClientSaveState
 import com.davidadrianrg.atril.core.remote.dto.DeviceRegistrationRequest
 import com.davidadrianrg.atril.core.remote.dto.NegotiateRequest
+import com.davidadrianrg.atril.core.remote.dto.NegotiateResponse
 import com.davidadrianrg.atril.core.remote.dto.SessionCompleteRequest
 import com.davidadrianrg.atril.core.sync.ConflictPolicy
 import com.davidadrianrg.atril.core.sync.SaveBackupManager
@@ -209,10 +210,28 @@ class SyncCoordinator(
             saves = clientSaves,
         )
 
-        val negotiateResponse = try {
+        val negotiateResponse: NegotiateResponse = try {
             api.negotiateSync(negotiateRequest)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: retrofit2.HttpException) {
+            // 404 = el servidor ya no conoce este device (borrado/reseteado en
+            // RomM). El id cacheado quedaba huérfano y TODOS los sync fallaban
+            // para siempre. Se re-registra una vez y se reintenta.
+            if (e.code() != 404) {
+                Log.w(TAG, "Negotiate failed", e)
+                return@withContext SyncResult(error = tr("sync.error.negotiation", e.message))
+            }
+            Log.w(TAG, "Negotiate 404: cached device unknown to server — re-registering")
+            settingsDataStore.setSyncDeviceIdString("")
+            val freshId = ensureDeviceRegistered(api)
+                ?: return@withContext SyncResult(error = tr("sync.error.device_registration_detail"))
+            try {
+                api.negotiateSync(negotiateRequest.copy(deviceId = freshId))
+            } catch (e2: Exception) {
+                Log.w(TAG, "Negotiate failed after re-register", e2)
+                return@withContext SyncResult(error = tr("sync.error.negotiation", e2.message))
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Negotiate failed", e)
             return@withContext SyncResult(error = tr("sync.error.negotiation", e.message))
