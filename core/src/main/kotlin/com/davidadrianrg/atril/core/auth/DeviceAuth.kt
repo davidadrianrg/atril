@@ -238,4 +238,4 @@ class DeviceAuthClient(
     }
 }
 
-class DeviceAuthException(val kind: DeviceAuthError, detail: String? = null) : Exception(detail ?: kind.name)
+class DeviceAuthException(val kind: DeviceAuthError, val detail: String? = null) : Exception(detail ?: kind.name)
