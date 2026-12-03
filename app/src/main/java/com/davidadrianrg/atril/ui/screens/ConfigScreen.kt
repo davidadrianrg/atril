@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
@@ -115,7 +119,7 @@ import com.davidadrianrg.atril.util.rememberNotificationPermissionState
 @Composable
 fun ConfigScreen(
     onOpenPlatforms: () -> Unit = {},
-    initialCategory: SettingsCategory = SettingsCategory.CONNECTION,
+    initialCategory: SettingsCategory? = null,
     /** Cambio de categoría pedido desde fuera (notificación con la app abierta). */
     categoryRequest: com.davidadrianrg.atril.ui.navigation.ConfigCategoryRequest? = null,
 ) {
@@ -151,15 +155,23 @@ fun ConfigScreen(
     var apiKeyVisible by remember { mutableStateOf(false) }
     var showManualToken by remember { mutableStateOf(false) }
     var settingsSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Nivel actual: null = rejilla de categorías; categoría = subpágina.
+    var selectedCategory by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf<SettingsCategory?>(initialCategory)
+    }
     // Cada petición se aplica una sola vez: al volver a Ajustes más tarde se
     // conserva la categoría que el usuario eligiera después.
     var appliedCategoryRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0L) }
     LaunchedEffect(categoryRequest) {
-        // lista apilada: la petición de categoría solo se consume (sin tabs).
+        // La petición de categoría (avisos de actualización) abre su subpágina.
         val request = categoryRequest ?: return@LaunchedEffect
         if (request.id != appliedCategoryRequest) {
+            selectedCategory = request.category
             appliedCategoryRequest = request.id
         }
+    }
+    androidx.activity.compose.BackHandler(enabled = selectedCategory != null) {
+        selectedCategory = null
     }
     var showQrDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
@@ -200,51 +212,35 @@ fun ConfigScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Buscador de ajustes (mockup): filtra TODAS las secciones por texto.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+            if (selectedCategory == null) {
+                // ── Home de ajustes: buscador + rejilla de categorías ──────
+                SettingsSearchBar(value = settingsSearch, onValueChange = { settingsSearch = it })
+                Spacer(Modifier.height(6.dp))
+                SettingsCategoryHome(
+                    search = settingsSearch,
+                    onOpen = { selectedCategory = it },
                 )
-                Spacer(Modifier.width(10.dp))
-                BasicTextField(
-                    value = settingsSearch,
-                    onValueChange = { settingsSearch = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        if (settingsSearch.isEmpty()) {
-                            Text(
-                                tr("settings.search.hint"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
-                    },
-                )
-                if (settingsSearch.isNotEmpty()) {
-                    IconButton(onClick = { settingsSearch = "" }) {
+            } else {
+                // ── Subpágina: volver + título de la categoría ─────────────
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { selectedCategory = null }) {
                         Icon(
-                            Icons.Filled.Close,
-                            contentDescription = tr("common.cancel"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            Icons.Filled.ArrowBack,
+                            contentDescription = tr("common.back"),
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        tr(selectedCategory!!.labelKey),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
+                Spacer(Modifier.height(4.dp))
             }
 
             // ── Permiso de almacenamiento ───────────────────────────────
@@ -287,9 +283,8 @@ fun ConfigScreen(
             }
 
             // ═══ CONNECTION ═══
-            SettingsCategoryHeader(SettingsCategory.CONNECTION, settingsSearch)
 
-            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.CONNECTION) {
             // ── Servidor ────────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.CloudDownload,
@@ -363,7 +358,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.CONNECTION) {
             // ── Plataformas ─────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Storage,
@@ -390,7 +385,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.CONNECTION) {
             // ── Escanear biblioteca local ───────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Search,
@@ -473,9 +468,8 @@ fun ConfigScreen(
             }
 
             // ═══ STORAGE ═══
-            SettingsCategoryHeader(SettingsCategory.STORAGE, settingsSearch)
 
-            if (catVisible(SettingsCategory.STORAGE, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.STORAGE) {
             // ── Almacenamiento ──────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Folder,
@@ -559,9 +553,8 @@ fun ConfigScreen(
             }
 
             // ═══ APPEARANCE ═══
-            SettingsCategoryHeader(SettingsCategory.APPEARANCE, settingsSearch)
 
-            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.APPEARANCE) {
             // ── Launcher: presentación por defecto ──────────────────────
             val launcherDefault by container.settingsRepository.launcherDefaultDisplay
                 .collectAsState(initial = "card")
@@ -622,7 +615,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.APPEARANCE) {
             // ── Idioma ─────────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Public,
@@ -651,7 +644,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.APPEARANCE) {
             // ── Temas ──────────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Star,
@@ -724,7 +717,7 @@ fun ConfigScreen(
 
             }
 
-            if (catVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.APPEARANCE) {
             // ── Controles (mando / teclado) ────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.SportsEsports,
@@ -743,9 +736,8 @@ fun ConfigScreen(
             }
 
             // ═══ LOCAL ═══
-            SettingsCategoryHeader(SettingsCategory.LOCAL, settingsSearch)
 
-            if (catVisible(SettingsCategory.LOCAL, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.LOCAL) {
             // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
             SettingsSection(
                 icon = Icons.Outlined.Image,
@@ -793,9 +785,8 @@ fun ConfigScreen(
             }
 
             // ═══ DOWNLOADS ═══
-            SettingsCategoryHeader(SettingsCategory.DOWNLOADS, settingsSearch)
 
-            if (catVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.DOWNLOADS) {
             // ── Media del juego al descargar (genérica) ───────────────────
             SettingsSection(
                 icon = Icons.Outlined.Image,
@@ -860,7 +851,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.DOWNLOADS) {
             // ── Descargas ───────────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Download,
@@ -905,9 +896,8 @@ fun ConfigScreen(
             }
 
             // ═══ SYNC ═══
-            SettingsCategoryHeader(SettingsCategory.SYNC, settingsSearch)
 
-            if (catVisible(SettingsCategory.SYNC, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.SYNC) {
             // ── Sincronización de partidas ──────────────────────────────
             // Guardamos el estado local del toggle para que la UI no parpadee
             // con el valor inicial por defecto mientras carga DataStore.
@@ -1266,7 +1256,7 @@ fun ConfigScreen(
             }
             }
 
-            if (catVisible(SettingsCategory.SYNC, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.SYNC) {
             // ── Retención de copias de save ─────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.History,
@@ -1379,9 +1369,8 @@ fun ConfigScreen(
             }
 
             // ═══ ADVANCED ═══
-            SettingsCategoryHeader(SettingsCategory.ADVANCED, settingsSearch)
 
-            if (catVisible(SettingsCategory.ADVANCED, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.ADVANCED) {
             // ── ES-DE Data Dir ───────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Image,
@@ -1446,9 +1435,8 @@ fun ConfigScreen(
             }
 
             // ═══ ABOUT ═══
-            SettingsCategoryHeader(SettingsCategory.ABOUT, settingsSearch)
 
-            if (catVisible(SettingsCategory.ABOUT, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.ABOUT) {
             // ── Actualizaciones ────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Refresh,
@@ -1639,7 +1627,7 @@ fun ConfigScreen(
             Spacer(modifier = Modifier.height(4.dp))
             }
 
-            if (catVisible(SettingsCategory.ABOUT, settingsSearch)) {
+            if (selectedCategory == SettingsCategory.ABOUT) {
             SettingsSection(
                 icon = Icons.Outlined.Info,
                 title = tr("settings.about.title"),
@@ -1786,23 +1774,178 @@ private fun SettingsSection(
     }
 }
 
-/**
- * Cabecera de sección (mockup 3): icono ámbar + título en versalitas.
- * Sustituye a la barra de chips de categorías: todo en una lista scroll.
- */
+/** Buscador de ajustes (home): filtra las tarjetas de categoría. */
 @Composable
-private fun SettingsCategoryHeader(category: SettingsCategory, query: String) {
-    if (!catVisible(category, query)) return
+private fun SettingsSearchBar(value: String, onValueChange: (String) -> Unit) {
     Row(
-        Modifier.padding(top = 18.dp, bottom = 6.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isEmpty()) {
+                    Text(
+                        tr("settings.search.hint"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                inner()
+            },
+        )
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = tr("common.cancel"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Metadatos de una categoría para la rejilla del home. */
+private data class CatCard(
+    val category: SettingsCategory,
+    val descKey: String,
+    val keywords: List<String>,
+)
+
+private val settingsHomeGroups: List<Pair<String, List<SettingsCategory>>> = listOf(
+    "settings.home.group.data" to listOf(
+        SettingsCategory.CONNECTION,
+        SettingsCategory.STORAGE,
+        SettingsCategory.DOWNLOADS,
+        SettingsCategory.SYNC,
+    ),
+    "settings.home.group.look" to listOf(
+        SettingsCategory.APPEARANCE,
+        SettingsCategory.LOCAL,
+    ),
+    "settings.home.group.system" to listOf(
+        SettingsCategory.ADVANCED,
+        SettingsCategory.ABOUT,
+    ),
+)
+
+private fun catDescKey(category: SettingsCategory): String = when (category) {
+    SettingsCategory.CONNECTION -> "settings.cat.connection.desc"
+    SettingsCategory.STORAGE -> "settings.cat.storage.desc"
+    SettingsCategory.APPEARANCE -> "settings.cat.appearance.desc"
+    SettingsCategory.LOCAL -> "settings.cat.local.desc"
+    SettingsCategory.DOWNLOADS -> "settings.cat.downloads.desc"
+    SettingsCategory.SYNC -> "settings.cat.sync.desc"
+    SettingsCategory.ADVANCED -> "settings.cat.advanced.desc"
+    SettingsCategory.ABOUT -> "settings.cat.about.desc"
+}
+
+private fun catKeywords(category: SettingsCategory): List<String> = when (category) {
+    SettingsCategory.CONNECTION -> listOf("romm", "servidor", "server", "qr", "conexion", "connection")
+    SettingsCategory.STORAGE -> listOf("almacenamiento", "storage", "roms", "carpeta", "folder")
+    SettingsCategory.APPEARANCE -> listOf("apariencia", "appearance", "tema", "theme", "fondo", "idioma", "language", "mando")
+    SettingsCategory.LOCAL -> listOf("local", "juegos", "localmeta", "metadatos", "metadata")
+    SettingsCategory.DOWNLOADS -> listOf("descargas", "downloads", "cola", "queue", "media")
+    SettingsCategory.SYNC -> listOf("sync", "saves", "guardados", "conflictos", "backups", "copias")
+    SettingsCategory.ADVANCED -> listOf("avanzado", "advanced", "es-de", "backup", "reportes", "reports")
+    SettingsCategory.ABOUT -> listOf("acerca", "about", "version", "actualizaciones", "updates")
+}
+
+private fun catMatches(category: SettingsCategory, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    val label = tr(category.labelKey)
+    val desc = tr(catDescKey(category))
+    return label.contains(q, ignoreCase = true) ||
+        desc.contains(q, ignoreCase = true) ||
+        catKeywords(category).any { it.contains(q, ignoreCase = true) } ||
+        category.name.contains(q, ignoreCase = true)
+}
+
+/** Home de ajustes: rejilla de tarjetas por bloques (mock v2). */
+@Composable
+private fun SettingsCategoryHome(search: String, onOpen: (SettingsCategory) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        settingsHomeGroups.forEach { (groupKey, cats) ->
+            val visible = cats.filter { catMatches(it, search) }
+            if (visible.isEmpty()) return@forEach
+            Text(
+                tr(groupKey),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+            )
+            visible.chunked(2).forEach { rowCats ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    rowCats.forEach { cat ->
+                        SettingsCategoryCard(
+                            category = cat,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpen(cat) },
+                        )
+                    }
+                    if (rowCats.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        if (settingsHomeGroups.all { (_, cats) -> cats.none { catMatches(it, search) } }) {
+            Text(
+                tr("settings.search.no_results"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+/** Tarjeta de categoría: icono + título + descripción. */
+@Composable
+private fun SettingsCategoryCard(
+    category: SettingsCategory,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .heightIn(min = 92.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                .padding(5.dp),
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = when (category) {
@@ -1817,24 +1960,25 @@ private fun SettingsCategoryHeader(category: SettingsCategory, query: String) {
                 },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            tr(category.labelKey),
-            style = MaterialTheme.typography.labelLarge,
-            letterSpacing = 1.6.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                tr(category.labelKey),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                tr(catDescKey(category)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
     }
-}
-
-/** Un bloque es visible si el buscador está vacío o su categoría coincide. */
-private fun catVisible(category: SettingsCategory, query: String): Boolean {
-    val q = query.trim()
-    if (q.isEmpty()) return true
-    return tr(category.labelKey).contains(q, ignoreCase = true) ||
-        category.name.contains(q, ignoreCase = true)
 }
 
 /** Diálogo de selección de cuenta Google (cuentas del dispositivo). */

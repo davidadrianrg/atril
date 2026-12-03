@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1795,6 +1796,8 @@ fun SettingsScreen(state: DesktopAppState) {
     var showApiKey by remember { mutableStateOf(false) }
     var showManualToken by remember { mutableStateOf(false) }
     var settingsSearch by remember { mutableStateOf("") }
+    // Nivel actual: null = rejilla de categorías; categoría = subpágina.
+    var desktopCat by remember { mutableStateOf<SettingsCategory?>(null) }
     var showReport by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
     val qrState by state.qrLogin.collectAsState()
@@ -1807,31 +1810,47 @@ fun SettingsScreen(state: DesktopAppState) {
     ) {
         ScreenHeader(title = tr("nav.settings"))
 
-        // Buscador de ajustes (paridad Android): filtra secciones por texto.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(AppIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(10.dp))
-            BasicTextField(
-                value = settingsSearch,
-                onValueChange = { settingsSearch = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    if (settingsSearch.isEmpty()) {
-                        Text(tr("settings.search.hint"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    inner()
-                },
-            )
+        if (desktopCat == null) {
+            // Home: buscador + rejilla de categorías (paridad con Android).
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AppIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                BasicTextField(
+                    value = settingsSearch,
+                    onValueChange = { settingsSearch = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (settingsSearch.isEmpty()) {
+                            Text(tr("settings.search.hint"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            DesktopSettingsHome(search = settingsSearch, onOpen = { desktopCat = it })
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = { desktopCat = null }) {
+                    Icon(AppIcons.ArrowBack, contentDescription = tr("common.back"), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    tr(desktopCat!!.labelKey),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (showReport) {
@@ -1852,7 +1871,7 @@ fun SettingsScreen(state: DesktopAppState) {
             }
         }
 
-        if (desktopCatVisible(SettingsCategory.APPEARANCE, settingsSearch)) {
+        if (desktopCat == SettingsCategory.APPEARANCE) {
         // ── Launcher: medio físico automático (opcional, con RomM conectado) ──
         SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.launcher.title")) {
             var defaultPhysical by remember { mutableStateOf(state.config.launcherDefaultPhysical) }
@@ -1974,7 +1993,7 @@ fun SettingsScreen(state: DesktopAppState) {
             }
         }
 
-        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+        if (desktopCat == SettingsCategory.CONNECTION) {
         // ── Servidor ──
         SettingsSection(icon = AppIcons.CloudDownload, title = tr("settings.server.title")) {
             OutlinedTextField(
@@ -2067,7 +2086,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+        if (desktopCat == SettingsCategory.CONNECTION) {
         // ── Plataformas ──
         SettingsSection(icon = AppIcons.Storage, title = tr("settings.platforms.title")) {
             Text(
@@ -2084,7 +2103,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.STORAGE, settingsSearch)) {
+        if (desktopCat == SettingsCategory.STORAGE) {
         // ── Directorio de ROMs ──
         SettingsSection(icon = AppIcons.Folder, title = tr("settings.roms.title")) {
             OutlinedTextField(
@@ -2114,7 +2133,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.CONNECTION, settingsSearch)) {
+        if (desktopCat == SettingsCategory.CONNECTION) {
         // ── Escanear biblioteca ──
         SettingsSection(icon = AppIcons.Search, title = tr("common.scan_library")) {
             Text(
@@ -2156,7 +2175,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.LOCAL, settingsSearch)) {
+        if (desktopCat == SettingsCategory.LOCAL) {
         // ── Carátulas de juegos locales (SteamGridDB / ScreenScraper) ──
         SettingsSection(icon = AppIcons.Image, title = tr("config.localmeta.title")) {
             val saved = remember { DesktopConfig.scraperCredentials() }
@@ -2200,7 +2219,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.DOWNLOADS, settingsSearch)) {
+        if (desktopCat == SettingsCategory.DOWNLOADS) {
         // ── Media genérica al descargar ──
         SettingsSection(icon = AppIcons.Image, title = tr("media.download.title")) {
             var mediaOn by remember { mutableStateOf(state.config.mediaDownloadEnabled) }
@@ -2259,7 +2278,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.ADVANCED, settingsSearch)) {
+        if (desktopCat == SettingsCategory.ADVANCED) {
         // ── ES-DE ──
         SettingsSection(icon = AppIcons.Image, title = tr("settings.esde.title")) {
             var esdeDir by remember { mutableStateOf(state.config.esdeDataDir) }
@@ -2328,7 +2347,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.SYNC, settingsSearch)) {
+        if (desktopCat == SettingsCategory.SYNC) {
         // ── Saves y conflictos ──
         SettingsSection(icon = AppIcons.Sync, title = tr("common.save_sync")) {
             val saveSyncOn by state.saveSyncEnabled.collectAsState()
@@ -2505,7 +2524,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.ADVANCED, settingsSearch)) {
+        if (desktopCat == SettingsCategory.ADVANCED) {
         // ── Sistema ──
         SettingsSection(icon = AppIcons.Gamepad, title = tr("settings.system.title")) {
             var closeToTray by remember { mutableStateOf(DesktopConfig.closeToTray) }
@@ -2585,7 +2604,7 @@ fun SettingsScreen(state: DesktopAppState) {
         }
         }
 
-        if (desktopCatVisible(SettingsCategory.ABOUT, settingsSearch)) {
+        if (desktopCat == SettingsCategory.ABOUT) {
         // ── Reporte de problema ──
         SettingsSection(icon = AppIcons.Info, title = tr("report.open")) {
             OutlinedButton(onClick = { showReport = true }, modifier = Modifier.fillMaxWidth()) {
@@ -2765,6 +2784,118 @@ private fun LibrarySkeleton(ratio: Float, modifier: Modifier = Modifier) {
 
 /** Proporción única (ancho/alto) de las tarjetas de la rejilla de Biblioteca; igual que Android. */
 private const val UNIFORM_CARD_RATIO = 0.75f
+
+/** Home de ajustes del escritorio: rejilla de categorías por bloques. */
+@Composable
+private fun DesktopSettingsHome(search: String, onOpen: (SettingsCategory) -> Unit) {
+    val groups = listOf(
+        "settings.home.group.data" to listOf(SettingsCategory.CONNECTION, SettingsCategory.STORAGE, SettingsCategory.DOWNLOADS, SettingsCategory.SYNC),
+        "settings.home.group.look" to listOf(SettingsCategory.APPEARANCE, SettingsCategory.LOCAL),
+        "settings.home.group.system" to listOf(SettingsCategory.ADVANCED, SettingsCategory.ABOUT),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        groups.forEach { (groupKey, cats) ->
+            val visible = cats.filter { desktopCatMatches(it, search) }
+            if (visible.isEmpty()) return@forEach
+            Text(
+                tr(groupKey),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+            )
+            visible.chunked(3).forEach { rowCats ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rowCats.forEach { cat ->
+                        DesktopCategoryCard(cat, Modifier.weight(1f)) { onOpen(cat) }
+                    }
+                    repeat(3 - rowCats.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        if (groups.all { (_, cats) -> cats.none { desktopCatMatches(it, search) } }) {
+            Text(
+                tr("settings.search.no_results"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DesktopCategoryCard(category: SettingsCategory, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .heightIn(min = 92.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = when (category) {
+                SettingsCategory.CONNECTION -> AppIcons.CloudDownload
+                SettingsCategory.STORAGE -> AppIcons.Folder
+                SettingsCategory.APPEARANCE -> AppIcons.Image
+                SettingsCategory.LOCAL -> AppIcons.Gamepad
+                SettingsCategory.DOWNLOADS -> AppIcons.Download
+                SettingsCategory.SYNC -> AppIcons.Sync
+                SettingsCategory.ADVANCED -> AppIcons.Settings
+                SettingsCategory.ABOUT -> AppIcons.Info
+            },
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr(category.labelKey), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                tr(desktopCatDescKey(category)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
+private fun desktopCatDescKey(category: SettingsCategory): String = when (category) {
+    SettingsCategory.CONNECTION -> "settings.cat.connection.desc"
+    SettingsCategory.STORAGE -> "settings.cat.storage.desc"
+    SettingsCategory.APPEARANCE -> "settings.cat.appearance.desc"
+    SettingsCategory.LOCAL -> "settings.cat.local.desc"
+    SettingsCategory.DOWNLOADS -> "settings.cat.downloads.desc"
+    SettingsCategory.SYNC -> "settings.cat.sync.desc"
+    SettingsCategory.ADVANCED -> "settings.cat.advanced.desc"
+    SettingsCategory.ABOUT -> "settings.cat.about.desc"
+}
+
+private fun desktopCatKeywords(category: SettingsCategory): List<String> = when (category) {
+    SettingsCategory.CONNECTION -> listOf("romm", "servidor", "server", "qr", "conexion", "connection")
+    SettingsCategory.STORAGE -> listOf("almacenamiento", "storage", "roms", "carpeta", "folder")
+    SettingsCategory.APPEARANCE -> listOf("apariencia", "appearance", "tema", "theme", "fondo", "idioma", "language", "mando")
+    SettingsCategory.LOCAL -> listOf("local", "juegos", "metadatos", "metadata")
+    SettingsCategory.DOWNLOADS -> listOf("descargas", "downloads", "cola", "queue", "media")
+    SettingsCategory.SYNC -> listOf("sync", "saves", "guardados", "conflictos", "backups", "copias")
+    SettingsCategory.ADVANCED -> listOf("avanzado", "advanced", "es-de", "backup", "reportes", "reports")
+    SettingsCategory.ABOUT -> listOf("acerca", "about", "version", "actualizaciones", "updates")
+}
+
+private fun desktopCatMatches(category: SettingsCategory, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return tr(category.labelKey).contains(q, ignoreCase = true) ||
+        tr(desktopCatDescKey(category)).contains(q, ignoreCase = true) ||
+        desktopCatKeywords(category).any { it.contains(q, ignoreCase = true) } ||
+        category.name.contains(q, ignoreCase = true)
+}
 
 /** Un bloque es visible si el buscador de ajustes está vacío o su categoría coincide. */
 private fun desktopCatVisible(category: SettingsCategory, query: String): Boolean {

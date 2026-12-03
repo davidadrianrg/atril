@@ -335,11 +335,11 @@ private fun AppNavHost(
         composable(Screen.Config.route) {
             ConfigScreen(
                 onOpenPlatforms = { navController.navigate(Screen.Platforms.route) },
+                // null = home con la rejilla de categorías; solo los enlaces
+                // directos (avisos de actualización) abren una subpágina.
                 initialCategory = if (startInUpdates && !needsOnboarding) {
                     com.davidadrianrg.atril.core.settings.SettingsCategory.ABOUT
-                } else {
-                    com.davidadrianrg.atril.core.settings.SettingsCategory.CONNECTION
-                },
+                } else null,
                 categoryRequest = configCategoryRequest,
             )
         }

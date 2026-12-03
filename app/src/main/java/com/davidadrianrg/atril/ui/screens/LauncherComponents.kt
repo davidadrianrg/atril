@@ -822,224 +822,291 @@ internal fun LauncherMenuOverlay(
     /** Lista agrupada completa; si es null se usa [items] plano (legacy). */
     entries: List<MenuEntry>? = null,
 ) {
-    val grouped = entries ?: items.map {
-        MenuEntry(it, "MENÚ", "")
+    val grouped = entries ?: items.map { MenuEntry(it, "MENÚ", "") }
+    // Hub (mock v2): seis tarjetas principales + fila de sistema. Nada de
+    // listas largas: navegación en 2D con el D-pad.
+    val primary = grouped.filter {
+        it.screen != Screen.Config && it.screen != Screen.Sync
+    }.take(6)
+    val system = grouped.filter {
+        it.screen == Screen.Config || it.screen == Screen.Sync
     }
-    val flatScreens = grouped.map { it.screen }
-    // Al abrir con el mando, el foco debe entrar en el menú; si no, el D-pad
-    // sigue moviendo el carrusel que hay detrás.
-    // Navegación con mando SIN depender del foco de Compose: el overlay suele
-    // quedar fuera del árbol de foco y requestFocus no entra. MainActivity
-    // enruta D-pad/A a PadEvents.menuNav mientras el menú está abierto.
+    val cols = if (landscape) 3 else 2
+    val primaryRows = primary.chunked(cols)
+    val rows: List<List<MenuEntry>> = primaryRows + listOfNotNull(system.takeIf { it.isNotEmpty() })
+    // Índice plano en orden fila a fila para el foco del mando.
+    val cells: List<MenuEntry> = rows.flatten()
     var focusedIndex by remember { mutableStateOf(-1) }
     val visibleNow = androidx.compose.runtime.rememberUpdatedState(visible)
-    val flatScreensNow = androidx.compose.runtime.rememberUpdatedState(flatScreens)
+    val cellsNow = androidx.compose.runtime.rememberUpdatedState(cells)
+    val rowsNow = androidx.compose.runtime.rememberUpdatedState(rows)
     val navigateNow = androidx.compose.runtime.rememberUpdatedState(onNavigate)
+
+    fun rowOf(index: Int): Int {
+        var acc = 0
+        rowsNow.value.forEachIndexed { r, row ->
+            if (index < acc + row.size) return r
+            acc += row.size
+        }
+        return rowsNow.value.lastIndex.coerceAtLeast(0)
+    }
+    fun colOf(index: Int): Int {
+        var acc = 0
+        rowsNow.value.forEach { row ->
+            if (index < acc + row.size) return index - acc
+            acc += row.size
+        }
+        return 0
+    }
+    fun indexAt(row: Int, col: Int): Int {
+        val rs = rowsNow.value
+        if (rs.isEmpty()) return 0
+        val r = row.coerceIn(0, rs.lastIndex)
+        var acc = 0
+        for (i in 0 until r) acc += rs[i].size
+        val c = col.coerceIn(0, rs[r].lastIndex)
+        return acc + c
+    }
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.davidadrianrg.atril.ui.input.PadEvents.menuNav.collect { action ->
             if (!visibleNow.value) return@collect
+            val last = cellsNow.value.lastIndex
+            if (last < 0) return@collect
+            val idx = focusedIndex.coerceIn(0, last)
             when (action) {
+                com.davidadrianrg.atril.core.input.PadAction.LEFT -> {
+                    val row = rowOf(idx)
+                    val col = colOf(idx)
+                    val rowSize = rowsNow.value.getOrNull(row)?.size ?: 1
+                    focusedIndex = indexAt(row, (col - 1 + rowSize) % rowSize)
+                }
+                com.davidadrianrg.atril.core.input.PadAction.RIGHT -> {
+                    val row = rowOf(idx)
+                    val col = colOf(idx)
+                    val rowSize = rowsNow.value.getOrNull(row)?.size ?: 1
+                    focusedIndex = indexAt(row, (col + 1) % rowSize)
+                }
                 com.davidadrianrg.atril.core.input.PadAction.UP ->
-                    focusedIndex = (if (focusedIndex < 0) 0 else focusedIndex - 1).coerceAtLeast(0)
+                    focusedIndex = indexAt(rowOf(idx) - 1, colOf(idx))
                 com.davidadrianrg.atril.core.input.PadAction.DOWN ->
-                    focusedIndex = (if (focusedIndex < 0) 0 else focusedIndex + 1)
-                        .coerceAtMost(flatScreensNow.value.lastIndex)
+                    focusedIndex = indexAt(rowOf(idx) + 1, colOf(idx))
                 com.davidadrianrg.atril.core.input.PadAction.SELECT ->
-                    flatScreensNow.value.getOrNull(focusedIndex)?.let { navigateNow.value(it) }
+                    cellsNow.value.getOrNull(idx)?.let { navigateNow.value(it.screen) }
                 else -> Unit
             }
         }
     }
     androidx.compose.runtime.LaunchedEffect(visible) {
         focusedIndex = if (visible) {
-            flatScreens.indexOfFirst { it.route == currentRoute }.takeIf { it >= 0 } ?: 0
-        } else {
-            -1
-        }
+            cells.indexOfFirst { it.screen.route == currentRoute }.takeIf { it >= 0 } ?: 0
+        } else -1
     }
-    // Un requester por entrada: al bajar con el mando, la lista se desplaza
-    // sola para que la opción enfocada nunca quede fuera de la pantalla.
-    val bringRequests = remember(grouped.size) {
-        androidx.compose.runtime.mutableStateListOf<androidx.compose.foundation.relocation.BringIntoViewRequester>().apply {
-            repeat(grouped.size) { add(androidx.compose.foundation.relocation.BringIntoViewRequester()) }
-        }
-    }
-    androidx.compose.runtime.LaunchedEffect(focusedIndex, visible) {
-        if (visible && focusedIndex in flatScreens.indices) {
-            bringRequests.getOrNull(focusedIndex)?.bringIntoView()
-        }
-    }
-    AnimatedVisibility(visible, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+
+    // Scrim + panel a pantalla completa: el hub sustituye al menú lateral.
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)),
+        exit = fadeOut(tween(160)),
+    ) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color.Black.copy(alpha = 0.72f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClickLabel = tr("launcher.menu.close"),
                     onClick = onDismiss,
                 ),
-        )
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = if (landscape) Alignment.CenterStart else Alignment.BottomCenter) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = if (landscape) {
-                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(200))
-            } else {
-                slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200))
-            },
-            exit = if (landscape) {
-                slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(180))
-            } else {
-                slideOutVertically(tween(220)) { it } + fadeOut(tween(180))
-            },
         ) {
-            val shape = if (landscape) {
-                RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
-            } else {
-                RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            }
             Column(
-                modifier = (if (landscape) Modifier.width(300.dp).fillMaxHeight() else Modifier.fillMaxWidth())
-                    .clip(shape)
-                    .background(LauncherPanel)
-                    .border(1.dp, LauncherAmber.copy(alpha = 0.18f), shape)
-                    // Consume los toques: que no lleguen al scrim.
+                Modifier
+                    .fillMaxSize()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     )
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            if (landscape) {
-                                WindowInsetsSides.Start + WindowInsetsSides.Vertical
-                            } else {
-                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
-                            },
-                        ),
-                    )
-                    // En horizontal la lista puede no caber: que se desplace.
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = if (landscape) 40.dp else 20.dp, vertical = 20.dp),
             ) {
+                // Cabecera
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        AppMark()
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Atril",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = LauncherCream,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            tr("launcher.tagline"),
-                            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
-                            color = LauncherCream.copy(alpha = 0.55f),
-                        )
-                    }
+                    AppMark()
+                    Spacer(Modifier.width(10.dp))
+                    Text("Atril", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                    Spacer(Modifier.weight(1f))
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = tr("launcher.menu.close"), tint = LauncherCream)
+                        Icon(Icons.Filled.Close, contentDescription = tr("launcher.menu.close"), tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                var lastGroup: String? = null
-                grouped.forEachIndexed { index, entry ->
-                    val screen = entry.screen
-                    if (entry.group != lastGroup) {
-                        lastGroup = entry.group
-                        Text(
-                            tr(entry.group),
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.2.sp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
-                        )
-                    }
-                    val selected = screen.route == currentRoute
-                    val padHighlighted = visible && index == focusedIndex
-                    // Entrada escalonada (token Motion.STAGGER_MS) al abrir el menú.
-                    val staggerAlpha by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (visible) 1f else 0f,
-                        animationSpec = androidx.compose.animation.core.tween(
-                            durationMillis = com.davidadrianrg.atril.core.ui.Motion.NORMAL_MS,
-                            delayMillis = index * com.davidadrianrg.atril.core.ui.Motion.STAGGER_MS,
-                        ),
-                        label = "menuStagger",
-                    )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 58.dp)
-                            .graphicsLayer { alpha = staggerAlpha }
-                            .bringIntoViewRequester(bringRequests.getOrNull(index) ?: bringRequests.first())
-                            .focusRing()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                else if (padHighlighted) LauncherCream.copy(alpha = 0.10f)
-                                else Color.Transparent,
-                            )
-                            .then(
-                                if (padHighlighted) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(role = Role.Button) { onNavigate(screen) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
-                                ),
-                            contentAlignment = Alignment.Center,
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    tr("launcher.hub.title"),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(if (landscape) 14.dp else 10.dp))
+                // Rejilla principal (fila a fila) + fila de sistema.
+                androidx.compose.foundation.layout.Column(
+                    Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    primaryRows.forEachIndexed { r, row ->
+                        Row(
+                            Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
-                                if (selected) screen.selectedIcon else screen.icon,
-                                contentDescription = null,
-                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                screen.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else LauncherCream,
-                            )
-                            grouped.getOrNull(index)?.desc?.takeIf { it.isNotBlank() }?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = LauncherCream.copy(alpha = 0.45f),
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            row.forEachIndexed { c, entry ->
+                                val index = rows.take(r).sumOf { it.size } + c
+                                HubTile(
+                                    entry = entry,
+                                    focused = visible && index == focusedIndex,
+                                    selected = entry.screen.route == currentRoute,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    onClick = { onNavigate(entry.screen) },
                                 )
                             }
                         }
-                        if (selected) {
-                            Box(
-                                Modifier
-                                    .width(3.dp)
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(LauncherAmber),
-                            )
+                    }
+                    if (system.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            system.forEachIndexed { c, entry ->
+                                val base = primaryRows.sumOf { it.size }
+                                val index = base + c
+                                HubSystemCard(
+                                    entry = entry,
+                                    focused = visible && index == focusedIndex,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onNavigate(entry.screen) },
+                                )
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    tr("launcher.hub.hint"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                )
+            }
+        }
+    }
+}
+
+/** Tarjeta grande del hub del menú. */
+@Composable
+private fun HubTile(
+    entry: MenuEntry,
+    focused: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = when {
+                    focused -> LauncherAmber
+                    selected -> LauncherAmber.copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                },
+                shape = shape,
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(LauncherAmber.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                entry.screen.icon,
+                contentDescription = null,
+                tint = LauncherAmber,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                entry.screen.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            if (entry.desc.isNotBlank()) {
+                Text(
+                    entry.desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Tarjeta ancha de sistema (Ajustes / Sincronización). */
+@Composable
+private fun HubSystemCard(
+    entry: MenuEntry,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier
+            .heightIn(min = 64.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) LauncherAmber else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                shape = shape,
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(LauncherAmber.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(entry.screen.icon, contentDescription = null, tint = LauncherAmber, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.screen.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            if (entry.desc.isNotBlank()) {
+                Text(
+                    entry.desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             }
         }
     }
