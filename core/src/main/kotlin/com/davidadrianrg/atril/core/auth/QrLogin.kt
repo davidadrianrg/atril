@@ -8,7 +8,7 @@ sealed interface QrLoginState {
     data object Success : QrLoginState
     data object Denied : QrLoginState
     data object Expired : QrLoginState
-    data class Failed(val kind: DeviceAuthError) : QrLoginState
+    data class Failed(val kind: DeviceAuthError, val detail: String? = null) : QrLoginState
 }
 
 /**
@@ -29,7 +29,8 @@ suspend fun runQrLogin(
     }
     onState(QrLoginState.Starting)
     val code = client.init(request).getOrElse {
-        onState(QrLoginState.Failed((it as? DeviceAuthException)?.kind ?: DeviceAuthError.SERVER))
+        val ex = it as? DeviceAuthException
+        onState(QrLoginState.Failed(ex?.kind ?: DeviceAuthError.SERVER, ex?.detail))
         return
     }
     val qr = try {
@@ -48,6 +49,6 @@ suspend fun runQrLogin(
         }
         DeviceAuthOutcome.Denied -> onState(QrLoginState.Denied)
         DeviceAuthOutcome.Expired -> onState(QrLoginState.Expired)
-        is DeviceAuthOutcome.Failed -> onState(QrLoginState.Failed(out.kind))
+        is DeviceAuthOutcome.Failed -> onState(QrLoginState.Failed(out.kind, out.detail))
     }
 }

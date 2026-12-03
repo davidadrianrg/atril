@@ -103,7 +103,10 @@ fun QrLoginDialog(
                         QrLoginState.Success -> Text(tr("romm.qr.success"), color = MaterialTheme.colorScheme.secondary)
                         QrLoginState.Denied -> Text(tr("romm.qr.denied"), color = MaterialTheme.colorScheme.error)
                         QrLoginState.Expired -> Text(tr("romm.qr.expired"), color = MaterialTheme.colorScheme.error)
-                        is QrLoginState.Failed -> Text(qrErrorText(state.kind), color = MaterialTheme.colorScheme.error)
+                        is QrLoginState.Failed -> Text(
+                            qrErrorText(state.kind) + (state.detail?.let { " ($it)" } ?: ""),
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
                 if (landscape) {
