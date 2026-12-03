@@ -130,6 +130,8 @@ fun SyncScreen() {
     val webdavLastSync by viewModel.webdavLastSync.collectAsState()
     val history by viewModel.history.collectAsState()
     val webdavEnabled by viewModel.webdavEnabled.collectAsState()
+    val saveCloudProvider by viewModel.saveCloudProvider.collectAsState()
+    val driveAccount by viewModel.driveAccount.collectAsState()
     val failedOps by viewModel.failedOps.collectAsState()
     val resolvingConflict by viewModel.resolvingConflict.collectAsState()
 
@@ -189,10 +191,16 @@ fun SyncScreen() {
                 lastEntry = history.firstOrNull(),
             ) }
 
-            // -- Saves de juegos locales (WebDAV)
-            if (webdavEnabled) {
+            // -- Saves de juegos locales (WebDAV o Google Drive)
+            val isDriveProvider = saveCloudProvider == "drive" && driveAccount.isNotBlank()
+            // Drive tiene prioridad si es el proveedor activo; WebDAV en caso contrario.
+            if (isDriveProvider || (webdavEnabled && saveCloudProvider != "drive")) {
                 item(key = "webdav_section") {
-                    WebDavCard(lastSync = webdavLastSync, onSync = viewModel::syncLocalSavesNow)
+                    LocalSavesCard(
+                        title = tr(if (isDriveProvider) "saves.drive.title" else "saves.webdav.title"),
+                        lastSync = webdavLastSync,
+                        onSync = viewModel::syncLocalSavesNow,
+                    )
                 }
             }
 
@@ -1112,7 +1120,7 @@ private fun formatTimestamp(millis: Long): String {
 
 /** Tarjeta del sync WebDAV de los saves de juegos locales (bajo el estado general). */
 @Composable
-private fun WebDavCard(lastSync: String, onSync: () -> Unit) {
+private fun LocalSavesCard(title: String, lastSync: String, onSync: () -> Unit) {
     androidx.compose.material3.Card(
         modifier = Modifier.fillMaxWidth(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
@@ -1120,7 +1128,7 @@ private fun WebDavCard(lastSync: String, onSync: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    tr("saves.webdav.title"),
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),

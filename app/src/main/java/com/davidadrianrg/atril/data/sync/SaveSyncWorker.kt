@@ -150,7 +150,11 @@ class SaveSyncWorker(
         dataStore: SettingsDataStore,
         database: RomSyncDatabase,
     ) {
-        if (!dataStore.getWebDavEnabledBlocking()) return
+        // El gate depende del proveedor elegido: WebDAV necesita su toggle;
+        // Drive basta con tener la cuenta conectada.
+        val isDrive = dataStore.getSaveCloudProviderBlocking() == SaveCloudFactory.PROVIDER_DRIVE
+        val driveOk = isDrive && dataStore.getDriveAccountBlocking().isNotBlank()
+        if (!driveOk && !(dataStore.getWebDavEnabledBlocking() && !isDrive)) return
         val cloud = SaveCloudFactory.create(applicationContext, dataStore) ?: return
         val provider = LocalSaveSyncProvider(
             context = applicationContext,

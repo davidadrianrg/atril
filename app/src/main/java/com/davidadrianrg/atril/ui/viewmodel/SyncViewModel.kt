@@ -117,6 +117,18 @@ class SyncViewModel(
             kotlinx.coroutines.flow.SharingStarted.Eagerly,
             "",
         )
+    val saveCloudProvider: kotlinx.coroutines.flow.StateFlow<String> =
+        settingsRepository.saveCloudProvider.stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.Eagerly,
+            "webdav",
+        )
+    val driveAccount: kotlinx.coroutines.flow.StateFlow<String> =
+        settingsRepository.driveAccount.stateIn(
+            viewModelScope,
+            kotlinx.coroutines.flow.SharingStarted.Eagerly,
+            "",
+        )
     val webdavEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> =
         settingsRepository.webdavEnabled.stateIn(
             viewModelScope,
