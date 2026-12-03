@@ -2799,8 +2799,8 @@ private fun DesktopSettingsHome(search: String, onOpen: (SettingsCategory) -> Un
             if (visible.isEmpty()) return@forEach
             Text(
                 tr(groupKey),
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 2.sp,
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.2.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),

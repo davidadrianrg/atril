@@ -939,13 +939,6 @@ internal fun LauncherMenuOverlay(
                         Icon(Icons.Filled.Close, contentDescription = tr("launcher.menu.close"), tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    tr("launcher.hub.title"),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
                 Spacer(Modifier.height(if (landscape) 14.dp else 10.dp))
                 // Rejilla principal (fila a fila) + fila de sistema.
                 androidx.compose.foundation.layout.Column(

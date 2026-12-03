@@ -79,7 +79,7 @@ val LocalLauncherColors = androidx.compose.runtime.staticCompositionLocalOf {
 }
 
 // Escala tipográfica idéntica a la de Android (Type.kt) para paridad visual.
-private val DisplayFont = FontFamily.Serif
+private val DisplayFont = FontFamily.SansSerif
 
 val DesktopTypography = Typography(
     headlineLarge = TextStyle(

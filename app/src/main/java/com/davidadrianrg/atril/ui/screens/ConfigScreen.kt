@@ -1279,7 +1279,11 @@ fun ConfigScreen(
                     }
                 }
             }
+            }
 
+// ═══ ADVANCED ═══
+
+            if (selectedCategory == SettingsCategory.ADVANCED) {
             // ── Copia de seguridad ──────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.SettingsBackupRestore,
@@ -1366,11 +1370,9 @@ fun ConfigScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            }
 
-            // ═══ ADVANCED ═══
+            
 
-            if (selectedCategory == SettingsCategory.ADVANCED) {
             // ── ES-DE Data Dir ───────────────────────────────────────────
             SettingsSection(
                 icon = Icons.Outlined.Image,
@@ -1883,17 +1885,17 @@ private fun catMatches(category: SettingsCategory, query: String): Boolean {
 /** Home de ajustes: rejilla de tarjetas por bloques (mock v2). */
 @Composable
 private fun SettingsCategoryHome(search: String, onOpen: (SettingsCategory) -> Unit) {
-    // 4 columnas en horizontal (todas las categorías visibles de un vistazo,
-    // como el mock); 2 en vertical para que quepan los textos.
-    val cols = if (com.davidadrianrg.atril.ui.components.rememberWindowInfo().isCompactPortrait) 2 else 4
+    // Responsive: 4 columnas en horizontal (como el mock); en vertical,
+    // una sola columna de tarjetas anchas (2 se quedan apretadas y feas).
+    val cols = if (com.davidadrianrg.atril.ui.components.rememberWindowInfo().isCompactPortrait) 1 else 4
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         settingsHomeGroups.forEach { (groupKey, cats) ->
             val visible = cats.filter { catMatches(it, search) }
             if (visible.isEmpty()) return@forEach
             Text(
                 tr(groupKey),
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 2.sp,
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.2.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
