@@ -1883,6 +1883,9 @@ private fun catMatches(category: SettingsCategory, query: String): Boolean {
 /** Home de ajustes: rejilla de tarjetas por bloques (mock v2). */
 @Composable
 private fun SettingsCategoryHome(search: String, onOpen: (SettingsCategory) -> Unit) {
+    // 4 columnas en horizontal (todas las categorías visibles de un vistazo,
+    // como el mock); 2 en vertical para que quepan los textos.
+    val cols = if (com.davidadrianrg.atril.ui.components.rememberWindowInfo().isCompactPortrait) 2 else 4
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         settingsHomeGroups.forEach { (groupKey, cats) ->
             val visible = cats.filter { catMatches(it, search) }
@@ -1895,7 +1898,7 @@ private fun SettingsCategoryHome(search: String, onOpen: (SettingsCategory) -> U
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp),
             )
-            visible.chunked(2).forEach { rowCats ->
+            visible.chunked(cols).forEach { rowCats ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1907,7 +1910,7 @@ private fun SettingsCategoryHome(search: String, onOpen: (SettingsCategory) -> U
                             onClick = { onOpen(cat) },
                         )
                     }
-                    if (rowCats.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(cols - rowCats.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
