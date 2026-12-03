@@ -1932,17 +1932,17 @@ private fun SettingsCategoryCard(
     val shape = RoundedCornerShape(18.dp)
     Row(
         modifier
-            .heightIn(min = 92.dp)
+            .heightIn(min = 84.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(14.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .clip(RoundedCornerShape(11.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,

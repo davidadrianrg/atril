@@ -912,7 +912,7 @@ internal fun LauncherMenuOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
+                .background(MaterialTheme.colorScheme.background)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -934,8 +934,6 @@ internal fun LauncherMenuOverlay(
                 // Cabecera
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppMark()
-                    Spacer(Modifier.width(10.dp))
-                    Text("Atril", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = tr("launcher.menu.close"), tint = MaterialTheme.colorScheme.onBackground)
