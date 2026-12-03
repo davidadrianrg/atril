@@ -135,6 +135,8 @@ class SaveSyncWorker(
                 conflicts = result.conflicts,
                 failed = result.failedDetails.size,
                 message = result.message ?: result.error ?: "",
+                uploadedFiles = result.uploadedFiles,
+                downloadedFiles = result.downloadedFiles,
             ),
         )
     }

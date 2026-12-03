@@ -1820,6 +1820,8 @@ class DesktopAppState(private val scope: CoroutineScope) {
                         conflicts = result.conflicts,
                         failed = result.failedDetails.size,
                         message = result.message ?: result.error ?: "",
+                        uploadedFiles = result.uploadedFiles,
+                        downloadedFiles = result.downloadedFiles,
                     ),
                 )
                 _history.value = historyStore.entries()

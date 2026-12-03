@@ -1487,7 +1487,8 @@ fun SavesScreen(state: DesktopAppState) {
 
     Column(Modifier.fillMaxHeight().widthIn(max = SettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         ScreenHeader(title = tr("nav.saves"))
-        SyncStatusCard(syncing, syncStatus, lastSync, syncError, onRetry = state::syncSaves)
+        val lastHistoryEntry by state.history.collectAsState()
+        SyncStatusCard(syncing, syncStatus, lastSync, syncError, onRetry = state::syncSaves, lastEntry = lastHistoryEntry.firstOrNull())
         Spacer(Modifier.height(12.dp))
 
         Button(
@@ -1697,13 +1698,15 @@ private fun SyncStatusCard(
     lastSync: LastSyncInfo,
     syncError: String?,
     onRetry: () -> Unit,
+    lastEntry: com.davidadrianrg.atril.core.sync.SyncHistoryEntry? = null,
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 syncing -> {
                     CircularProgressIndicator(Modifier.size(40.dp))
@@ -1781,7 +1784,36 @@ private fun SyncStatusCard(
             }
         }
     }
-}
+
+            // Lista de los saves movidos en el último ciclo (expandible)
+            if (lastEntry != null && (lastEntry.uploadedFiles.isNotEmpty() || lastEntry.downloadedFiles.isNotEmpty())) {
+                var showFiles by remember { mutableStateOf(false) }
+                TextButton(
+                    onClick = { showFiles = !showFiles },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(
+                        buildString {
+                            if (lastEntry.uploadedFiles.isNotEmpty()) append("↑ ${lastEntry.uploadedFiles.size} · ")
+                            if (lastEntry.downloadedFiles.isNotEmpty()) append("↓ ${lastEntry.downloadedFiles.size}")
+                            append("  ${tr(if (showFiles) "common.less" else "common.more")}")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (showFiles) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        lastEntry.uploadedFiles.forEach { name ->
+                            Text("↑ $name", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        lastEntry.downloadedFiles.forEach { name ->
+                            Text("↓ $name", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }}
 
 // ═══════════════════════════════════════════════════════════════════════
 // Ajustes

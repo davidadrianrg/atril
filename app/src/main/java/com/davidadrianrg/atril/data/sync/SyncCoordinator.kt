@@ -435,6 +435,12 @@ class SyncCoordinator(
         SyncResult(
             uploaded = negotiateResponse.operations.count { it.action == "upload" },
             downloaded = negotiateResponse.operations.count { it.action == "download" },
+            uploadedFiles = negotiateResponse.operations
+                .filter { it.action == "upload" }
+                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName },
+            downloadedFiles = negotiateResponse.operations
+                .filter { it.action == "download" }
+                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName },
             conflicts = conflicts.size,
             autoResolvedConflicts = autoResolvedConflicts,
             conflictDetails = conflicts.map { op ->
@@ -925,6 +931,10 @@ class SyncCoordinator(
 data class SyncResult(
     val uploaded: Int = 0,
     val downloaded: Int = 0,
+    /** Nombres (rom/save) de los saves subidos, para la UI. */
+    val uploadedFiles: List<String> = emptyList(),
+    /** Nombres (rom/save) de los saves descargados, para la UI. */
+    val downloadedFiles: List<String> = emptyList(),
     val conflicts: Int = 0,
     val autoResolvedConflicts: Int = 0,
     val conflictDetails: List<ConflictInfo> = emptyList(),

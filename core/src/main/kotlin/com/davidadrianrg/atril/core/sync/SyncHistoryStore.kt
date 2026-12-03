@@ -26,6 +26,10 @@ data class SyncHistoryEntry(
     val failed: Int,
     /** Resumen corto (traducido) del ciclo. */
     val message: String,
+    /** Nombres de los saves subidos en el ciclo (para la UI). */
+    val uploadedFiles: List<String> = emptyList(),
+    /** Nombres de los saves descargados en el ciclo (para la UI). */
+    val downloadedFiles: List<String> = emptyList(),
 )
 
 class SyncHistoryStore(private val file: File) {

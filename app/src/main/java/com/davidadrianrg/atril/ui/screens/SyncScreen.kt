@@ -175,61 +175,19 @@ fun SyncScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
         ) {
-            // -- Acciones principales arriba: sincronizar y comprobar pendientes
-            item(key = "actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val isRunningNow = syncState is SyncState.Running || syncState is SyncState.Pending
-                    Button(
-                        onClick = { viewModel.triggerSync() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        // Pending también habilitado: REPLACE cancela el trabajo anterior.
-                        enabled = settings.isConfigured && syncState !is SyncState.Running,
-                    ) {
-                        if (isRunningNow) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.size(10.dp))
-                            Text(
-                                if (syncState is SyncState.Pending) tr("android.sync.button.pending")
-                                else tr("saves.sync_button.syncing"),
-                            )
-                        } else {
-                            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(tr("saves.sync_button.sync_now"))
-                        }
-                    }
-                    if (!settings.isConfigured) {
-                        Text(
-                            tr("android.sync.not_configured"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { viewModel.scanLocalSaves() },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isScanning,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Sync,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(tr("android.sync.pending.check_button"))
-                    }
-                }
-            }
-
-            // -- Estado actual
-            item { StatusCard(syncState, lastTimestamp, lastSummary, onCancel = viewModel::cancelSync, onRetry = viewModel::triggerSync) }
+            // -- Estado actual + acciones integradas + saves del último ciclo
+            item { StatusCard(
+                syncState = syncState,
+                lastTimestamp = lastTimestamp,
+                lastSummary = lastSummary,
+                onCancel = viewModel::cancelSync,
+                onRetry = viewModel::triggerSync,
+                onSync = viewModel::triggerSync,
+                onCheck = viewModel::scanLocalSaves,
+                canSync = settings.isConfigured && syncState !is SyncState.Running,
+                isScanning = isScanning,
+                lastEntry = history.firstOrNull(),
+            ) }
 
             // -- Saves de juegos locales (WebDAV)
             if (webdavEnabled) {
@@ -605,6 +563,11 @@ private fun StatusCard(
     lastSummary: String,
     onCancel: () -> Unit,
     onRetry: () -> Unit = {},
+    onSync: () -> Unit = {},
+    onCheck: () -> Unit = {},
+    canSync: Boolean = false,
+    isScanning: Boolean = false,
+    lastEntry: com.davidadrianrg.atril.core.sync.SyncHistoryEntry? = null,
 ) {
     val (icon, iconTint, title, subtitle) = when (syncState) {
         SyncState.Idle -> {
@@ -685,6 +648,45 @@ private fun StatusCard(
                 )
             }
 
+            // Acciones integradas en la tarjeta: sync + comprobar pendientes
+            if (syncState !is SyncState.Running && syncState !is SyncState.Pending) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onSync,
+                        enabled = canSync,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(tr("saves.sync_button.sync_now"), maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = onCheck,
+                        enabled = !isScanning,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(tr("android.sync.pending.check_button"), maxLines = 1)
+                    }
+                }
+                if (!canSync) {
+                    Text(
+                        tr("android.sync.not_configured"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             if (syncState is SyncState.Running || syncState is SyncState.Pending) {
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedButton(
@@ -701,6 +703,57 @@ private fun StatusCard(
             if (syncState is SyncState.Failed) {
                 Spacer(modifier = Modifier.height(4.dp))
                 androidx.compose.material3.FilledTonalButton(onClick = onRetry) { Text(tr("downloads.retry")) }
+            }
+
+            // Lista de los saves movidos en el último ciclo (expandible)
+            if (lastEntry != null && (lastEntry.uploadedFiles.isNotEmpty() || lastEntry.downloadedFiles.isNotEmpty())) {
+                var showFiles by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                Spacer(modifier = Modifier.height(6.dp))
+                androidx.compose.material3.TextButton(
+                    onClick = { showFiles = !showFiles },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(
+                        buildString {
+                            if (lastEntry.uploadedFiles.isNotEmpty()) {
+                                append("↑ ${lastEntry.uploadedFiles.size} · ")
+                            }
+                            if (lastEntry.downloadedFiles.isNotEmpty()) {
+                                append("↓ ${lastEntry.downloadedFiles.size}")
+                            }
+                            append("  ")
+                            append(tr(if (showFiles) "common.less" else "common.more"))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (showFiles) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        lastEntry.uploadedFiles.forEach { name ->
+                            Text(
+                                "↑ $name",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                        lastEntry.downloadedFiles.forEach { name ->
+                            Text(
+                                "↓ $name",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
 
             if (syncState is SyncState.Idle && lastSummary.isNotBlank() && lastTimestamp > 0) {

@@ -191,6 +191,8 @@ class SyncViewModel(
                     conflicts = _conflicts.value.size,
                     failed = 0,
                     message = "${romId}:$fileName → $resolution",
+                    uploadedFiles = if (resolution == "local") listOf(fileName) else emptyList(),
+                    downloadedFiles = if (resolution == "server") listOf(fileName) else emptyList(),
                 ),
             )
             _history.value = historyStore.entries()
