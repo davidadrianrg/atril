@@ -62,7 +62,8 @@ import com.davidadrianrg.atril.util.requestAllFilesAccess
 @Composable
 fun OnboardingScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
-    val container = (context as RomMSyncApplication).container
+    // LocalContext es la Activity: hay que subir al Application para el cast.
+    val container = (context.applicationContext as RomMSyncApplication).container
     val viewModel: ConfigViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
