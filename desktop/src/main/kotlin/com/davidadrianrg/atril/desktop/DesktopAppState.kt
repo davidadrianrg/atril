@@ -263,6 +263,9 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     private var api: RomMApiService? = null
 
+    /** Cliente actual (null si no hay servidor conectado). Para BIOS y utilidades. */
+    val apiService: RomMApiService? get() = api
+
     // init al FINAL de la clase: las propiedades declaradas más abajo
     // (_hiddenPlatforms, _lastSync, _autoSyncMinutes…) deben estar ya
     // inicializadas cuando el bloque corra.

@@ -263,6 +263,9 @@ fun PlatformsScreen(state: DesktopAppState, onBack: (() -> Unit)? = null) {
     val loading by state.loadingPlatforms.collectAsState()
     val connected by state.connected.collectAsState()
     val stats by state.localStats.collectAsState()
+    var biosAll by remember { mutableStateOf(false) }
+    var biosPlatform by remember { mutableStateOf<PlatformDto?>(null) }
+    val platformSlugs = remember(platforms) { platforms.associate { it.id to it.slug } }
 
     LaunchedEffect(connected) {
         if (connected) state.refreshLocalStats()
@@ -274,6 +277,10 @@ fun PlatformsScreen(state: DesktopAppState, onBack: (() -> Unit)? = null) {
             subtitle = tr("platforms.visible_count", platforms.size - hidden.size, platforms.size),
             onBack = onBack,
         ) {
+            OutlinedButton(onClick = { biosAll = true }, enabled = connected) {
+                Text(tr("bios.title"))
+            }
+            Spacer(Modifier.width(8.dp))
             IconButton(onClick = state::refreshCurrentView, enabled = connected) {
                 Icon(AppIcons.Refresh, contentDescription = tr("platforms.refresh"))
             }
@@ -340,7 +347,7 @@ fun PlatformsScreen(state: DesktopAppState, onBack: (() -> Unit)? = null) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     gridItems(platforms, key = { it.id }) { p ->
-                        PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                        PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state) { biosPlatform = p }
                     }
                 }
                 VerticalScrollbar(
@@ -348,6 +355,25 @@ fun PlatformsScreen(state: DesktopAppState, onBack: (() -> Unit)? = null) {
                     adapter = rememberScrollbarAdapter(gridState),
                 )
             }
+        }
+
+        biosPlatform?.let { platform ->
+            BiosDownloadDialog(
+                title = tr("bios.dialog.title", platform.displayName ?: platform.name),
+                platformId = platform.id,
+                api = state.apiService,
+                platformSlugs = platformSlugs,
+                onDismiss = { biosPlatform = null },
+            )
+        }
+        if (biosAll) {
+            BiosDownloadDialog(
+                title = tr("bios.dialog.title.all"),
+                platformId = null,
+                api = state.apiService,
+                platformSlugs = platformSlugs,
+                onDismiss = { biosAll = false },
+            )
         }
     }
 }
@@ -358,6 +384,7 @@ private fun PlatformConfigCard(
     hidden: Boolean,
     stat: PlatformLocalStat?,
     state: DesktopAppState,
+    onDownloadBios: () -> Unit,
 ) {
     var showConfig by remember { mutableStateOf(false) }
     Card(
@@ -426,6 +453,9 @@ private fun PlatformConfigCard(
             Row {
                 TextButton(onClick = { showConfig = true }) {
                     Text(tr("platforms.card.configure"), style = MaterialTheme.typography.labelMedium)
+                }
+                TextButton(onClick = onDownloadBios) {
+                    Text(tr("bios.title"), style = MaterialTheme.typography.labelMedium)
                 }
                 stat?.takeIf { it.totalBytes > 0 }?.let {
                     Spacer(Modifier.weight(1f))

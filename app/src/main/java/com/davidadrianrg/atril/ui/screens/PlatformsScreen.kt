@@ -93,6 +93,10 @@ fun PlatformsScreen(onBack: () -> Unit = {}) {
     )
 
     val allVisible = platforms.isNotEmpty() && platforms.all { it.visible }
+    // Diálogos de descarga de BIOS (una plataforma o todas).
+    var biosPlatform by remember { mutableStateOf<Platform?>(null) }
+    var biosAll by remember { mutableStateOf(false) }
+    val platformSlugs = remember(platforms) { platforms.associate { it.id to it.slug } }
     val windowInfo = com.davidadrianrg.atril.ui.components.rememberWindowInfo()
     val compact = windowInfo.isCompact
 
@@ -164,7 +168,7 @@ fun PlatformsScreen(onBack: () -> Unit = {}) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             tr("android.platforms.visible_count", platforms.count { it.visible }, platforms.size),
                             style = MaterialTheme.typography.titleMedium,
@@ -176,6 +180,20 @@ fun PlatformsScreen(onBack: () -> Unit = {}) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { biosAll = true },
+                            enabled = settings.isConfigured && platforms.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(tr("bios.title"))
+                        }
                     FilledTonalButton(
                         onClick = { viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey) },
                         enabled = !isLoading,
@@ -195,6 +213,7 @@ fun PlatformsScreen(onBack: () -> Unit = {}) {
                         }
                         Spacer(modifier = Modifier.size(6.dp))
                         Text(tr("platforms.refresh"))
+                    }
                     }
                 }
             }
@@ -374,8 +393,28 @@ fun PlatformsScreen(onBack: () -> Unit = {}) {
                         onDownloadStorageChange = { id, storage ->
                             viewModel.updatePlatformDownloadStorage(id, storage)
                         },
+                        onDownloadBios = { biosPlatform = it },
                     )
                 }
+            }
+
+            biosPlatform?.let { platform ->
+                BiosDownloadDialog(
+                    title = tr("bios.dialog.title", platform.name),
+                    platformId = platform.id,
+                    platformSlugs = platformSlugs,
+                    settingsRepository = container.settingsRepository,
+                    onDismiss = { biosPlatform = null },
+                )
+            }
+            if (biosAll) {
+                BiosDownloadDialog(
+                    title = tr("bios.dialog.title.all"),
+                    platformId = null,
+                    platformSlugs = platformSlugs,
+                    settingsRepository = container.settingsRepository,
+                    onDismiss = { biosAll = false },
+                )
             }
         }
     }
@@ -394,6 +433,7 @@ private fun PlatformCard(
     onEmulatorChange: (Int, String?) -> Unit,
     onSavesPathChange: (Int, String?) -> Unit,
     onDownloadStorageChange: (Int, com.davidadrianrg.atril.domain.model.PlatformDownloadStorage) -> Unit,
+    onDownloadBios: (Platform) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val availableEmulators = remember(platform.slug) {
@@ -479,6 +519,13 @@ private fun PlatformCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                IconButton(onClick = { onDownloadBios(platform) }) {
+                    Icon(
+                        Icons.Outlined.Download,
+                        contentDescription = tr("bios.dialog.title", platform.name),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
                 Switch(
                     checked = platform.visible,
