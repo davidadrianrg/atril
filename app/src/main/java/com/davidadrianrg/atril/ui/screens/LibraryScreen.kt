@@ -975,31 +975,12 @@ fun LibraryScreen(onOpenDownloads: () -> Unit = {}) {
                         end = if (letterBarVisible) LETTER_BAR_TRAILING_INSET else 0.dp,
                     ),
                 ) {
-                    // Entradas de la rejilla: cabeceras por letra (estilo Daijishō)
-                    // intercaladas cuando el orden es por nombre y no hay búsqueda.
-                    val gridEntries = buildList {
-                        val headers = searchQuery.isBlank() && viewPrefs.sort == RomSort.NAME_ASC
-                        var lastLetter: String? = null
-                        filteredRoms.forEachIndexed { romIdx, romStatus ->
-                            val letter = letterOf(romStatus)
-                            if (headers && letter != null && letter != lastLetter) {
-                                lastLetter = letter
-                                add(GridLetter(letter))
-                            }
-                            add(GridRom(romStatus, romIdx))
-                        }
+                    // Rejilla sin cabeceras de letra: la navegación alfabética
+                    // va en la barra lateral, que no roba una celda por letra.
+                    val gridEntries = filteredRoms.mapIndexed { romIdx, romStatus ->
+                        GridRom(romStatus, romIdx)
                     }
                     itemsIndexed(gridEntries, key = { _: Int, e: GridEntry -> e.key }) { index, entry ->
-                        if (entry is GridLetter) {
-                            Text(
-                                entry.letter,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                            )
-                            return@itemsIndexed
-                        }
                         val gridRom = entry as GridRom
                         val romStatus = gridRom.romStatus
                         Box(
@@ -2501,14 +2482,4 @@ internal data class GridRom(val romStatus: com.davidadrianrg.atril.domain.model.
     override val key: String = "rom_${romStatus.rom.id}"
 }
 
-internal data class GridLetter(val letter: String) : GridEntry {
-    override val key: String = "letter_$letter"
-}
 
-/** Primera letra de ordenación del ROM (A-Z0-9, resto → "#"), o null si no hay nombre. */
-private fun letterOf(romStatus: com.davidadrianrg.atril.domain.model.RomWithStatus?): String? {
-    val name = romStatus?.rom?.name?.trim().orEmpty()
-    if (name.isEmpty()) return null
-    val first = name.first()
-    return if (first.isLetterOrDigit()) first.uppercaseChar().toString() else "#"
-}
