@@ -95,10 +95,18 @@ fun QrLoginDialog(
                                 Text(tr("romm.qr.waiting"), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        QrLoginState.Idle, QrLoginState.Starting -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(tr("romm.qr.starting"))
+                        QrLoginState.Idle, QrLoginState.Starting -> Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(tr("romm.qr.starting"))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                tr("romm.qr.starting.hint"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         QrLoginState.Success -> Text(tr("romm.qr.success"), color = MaterialTheme.colorScheme.secondary)
                         QrLoginState.Denied -> Text(tr("romm.qr.denied"), color = MaterialTheme.colorScheme.error)

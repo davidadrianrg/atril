@@ -80,7 +80,9 @@ sealed interface DeviceAuthOutcome {
 
 class DeviceAuthClient(
     serverUrl: String,
-    private val http: OkHttpClient = OkHttpClient(),
+    private val http: OkHttpClient = defaultHttpClient(),
+    /** Espera entre reintentos de `init` (0 en tests). */
+    private val retryDelayMs: Long = 1_500,
 ) {
     private val origin: String = normalizeOrigin(serverUrl)
     private val base = origin.toHttpUrlOrNull()
@@ -105,36 +107,54 @@ class DeviceAuthClient(
                 "requested_scopes" to req.scopes,
             ),
         ).toRequestBody(json)
-        try {
-            http.newCall(Request.Builder().url(url).post(body).build()).execute().use { r ->
-                val text = r.body?.string().orEmpty()
-                if (!r.isSuccessful) {
-                    return@withContext Result.failure(DeviceAuthException(classify(r.code), "HTTP ${r.code}"))
+        // El disco mecánico de RomM a veces duerme: el primer request puede
+        // tardar o morir con 502/504 de Cloudflare. Un reintento (con read
+        // timeout largo, ver defaultHttpClient) evita el falso "servidor caído".
+        var lastError: DeviceAuthException? = null
+        for (attempt in 1..INIT_ATTEMPTS) {
+            try {
+                http.newCall(Request.Builder().url(url).post(body).build()).execute().use { r ->
+                    val text = r.body?.string().orEmpty()
+                    if (!r.isSuccessful) {
+                        val error = DeviceAuthException(classify(r.code), "HTTP ${r.code}")
+                        val retryable = r.code == 502 || r.code == 503 || r.code == 504 || r.code == 408
+                        if (!retryable || attempt == INIT_ATTEMPTS) {
+                            return@withContext Result.failure(error)
+                        }
+                        lastError = error
+                    } else {
+                        val m = parseMap(text)
+                        val deviceCode = m?.str("device_code")
+                        val userCode = m?.str("user_code")
+                        val path = m?.str("verification_path_complete")
+                        if (deviceCode == null || userCode == null || path == null) {
+                            // Respuesta 2xx ilegible: reintentar no arregla nada.
+                            return@withContext Result.failure(
+                                DeviceAuthException(DeviceAuthError.SERVER, "bad init body"),
+                            )
+                        } else {
+                            return@withContext Result.success(
+                                DeviceCode(
+                                    deviceCode = deviceCode,
+                                    userCode = userCode,
+                                    verificationUrl = origin + path,
+                                    expiresInSeconds = m.int("expires_in") ?: 600,
+                                    intervalSeconds = (m.int("interval") ?: 5).coerceAtLeast(1),
+                                ),
+                            )
+                        }
+                    }
                 }
-                val m = parseMap(text)
-                val deviceCode = m?.str("device_code")
-                val userCode = m?.str("user_code")
-                val path = m?.str("verification_path_complete")
-                if (deviceCode == null || userCode == null || path == null) {
-                    return@withContext Result.failure(DeviceAuthException(DeviceAuthError.SERVER, "bad init body"))
-                }
-                Result.success(
-                    DeviceCode(
-                        deviceCode = deviceCode,
-                        userCode = userCode,
-                        verificationUrl = origin + path,
-                        expiresInSeconds = m.int("expires_in") ?: 600,
-                        intervalSeconds = (m.int("interval") ?: 5).coerceAtLeast(1),
-                    ),
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = DeviceAuthException(DeviceAuthError.NETWORK, e.javaClass.simpleName)
+            } catch (e: Throwable) {
+                lastError = DeviceAuthException(DeviceAuthError.SERVER, e.javaClass.simpleName)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            Result.failure(DeviceAuthException(DeviceAuthError.NETWORK, e.javaClass.simpleName))
-        } catch (e: Throwable) {
-            Result.failure(DeviceAuthException(DeviceAuthError.SERVER, e.javaClass.simpleName))
+            if (attempt < INIT_ATTEMPTS && retryDelayMs > 0) delay(retryDelayMs)
         }
+        Result.failure(lastError ?: DeviceAuthException(DeviceAuthError.SERVER, "init failed"))
     }
 
     /** One poll of the token endpoint. */
@@ -222,6 +242,20 @@ class DeviceAuthClient(
     private fun Map<*, *>.int(key: String): Int? = (this[key] as? Number)?.toInt()
 
     companion object {
+        private const val INIT_ATTEMPTS = 2
+
+        /**
+         * Cliente del login QR. Los timeouts por defecto de OkHttp (10 s) se
+         * quedan cortos cuando RomM está en un HDD que se acaba de despertar:
+         * se veía "no se pudo conectar" con el servidor perfectamente vivo.
+         */
+        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
         /**
          * `host:port[/subpath]`, with or without scheme/trailing slash → base URL without
          * query/fragment. The path is kept: the API client resolves `api/...` relative to it,
