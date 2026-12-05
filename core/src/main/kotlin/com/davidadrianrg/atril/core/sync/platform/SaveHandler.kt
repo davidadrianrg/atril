@@ -29,6 +29,12 @@ data class LocalSave(
 interface SaveHandler {
 
     /**
+     * Nombre de emulador con el que RomM archiva los save states de este
+     * handler (`POST /api/states?emulator=`), o null si no gestiona states.
+     */
+    val stateEmulator: String? get() = null
+
+    /**
      * Huella barata de una carpeta de saves: cambia si se añade/quita/modifica
      * cualquier fichero. "n:sum(mtime):sum(size)" sin leer contenidos.
      */

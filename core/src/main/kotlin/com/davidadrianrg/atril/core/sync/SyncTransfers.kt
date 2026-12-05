@@ -55,6 +55,61 @@ object SyncTransfers {
         false
     }
 
+    /**
+     * Sube un save state a RomM. Los states van por `POST /api/states`
+     * (multipart `stateFile` + `emulator`), NO por `/api/saves`: el endpoint de
+     * saves rechaza los `.state` y el state se quedaba sin subir.
+     */
+    suspend fun uploadState(
+        api: RomMApiService,
+        save: LocalSave,
+        romId: Int,
+        emulator: String?,
+        attempts: Int = SyncRetry.DEFAULT_ATTEMPTS,
+        baseDelayMs: Long = SyncRetry.DEFAULT_BASE_DELAY_MS,
+        log: (String) -> Unit = {},
+    ): Boolean = try {
+        SyncRetry.withRetry(attempts, baseDelayMs, onRetry = { n, e ->
+            log("state upload retry $n for ${LogSafe.fileName(save.fileName)}: ${LogSafe.exception(e)}")
+        }) {
+            val requestFile = save.file.asRequestBody("application/octet-stream".toMediaType())
+            val filePart = MultipartBody.Part.createFormData("stateFile", save.fileName, requestFile)
+            api.uploadState(file = filePart, romId = romId, emulator = emulator)
+        }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("state upload failed for ${LogSafe.fileName(save.fileName)}: ${LogSafe.exception(e)}")
+        false
+    }
+
+    /** Descarga el contenido de un state del servidor a [target]. */
+    suspend fun downloadStateTo(
+        api: RomMApiService,
+        stateId: Int,
+        target: File,
+        attempts: Int = SyncRetry.DEFAULT_ATTEMPTS,
+        baseDelayMs: Long = SyncRetry.DEFAULT_BASE_DELAY_MS,
+        log: (String) -> Unit = {},
+    ): Boolean = try {
+        SyncRetry.withRetry(attempts, baseDelayMs, onRetry = { n, e ->
+            log("state download retry $n: ${LogSafe.exception(e)}")
+        }) {
+            api.downloadState(stateId).byteStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        true
+    } catch (e: CancellationException) {
+        target.delete()
+        throw e
+    } catch (e: Exception) {
+        log("state download failed: ${LogSafe.exception(e)}")
+        target.delete()
+        false
+    }
+
     suspend fun download(
         api: RomMApiService,
         saveId: Int,

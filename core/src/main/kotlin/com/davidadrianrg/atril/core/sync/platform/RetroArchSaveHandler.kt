@@ -30,6 +30,9 @@ import java.security.MessageDigest
  */
 class RetroArchSaveHandler : SaveHandler {
 
+    /** RomM archiva los states de RetroArch bajo `states/<platform>/retroarch/`. */
+    override val stateEmulator: String = "retroarch"
+
     override suspend fun findSaves(
         romId: Int,
         romFileName: String,

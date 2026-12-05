@@ -156,6 +156,11 @@ interface RomMApiService {
         @Query("limit") limit: Int = 200,
     ): List<StateDto>
 
+    /** GET /api/states/{id}/content — descarga de un save state. */
+    @Streaming
+    @GET("api/states/{id}/content")
+    suspend fun downloadState(@Path("id") stateId: Int): ResponseBody
+
     /** POST /api/states?rom_id=... (multipart stateFile). */
     @Multipart
     @POST("api/states")

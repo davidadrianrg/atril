@@ -192,6 +192,9 @@ class SyncCoordinator(
         val clientSaves = mutableListOf<ClientSaveState>()
         for ((romId, saves) in localSavesMap) {
             for (save in saves) {
+                // Los .state NO se negocian como saves: RomM los expone en
+                // /api/states y subirlos por /api/saves fallaba.
+                if (com.davidadrianrg.atril.core.sync.SaveNames.isStateFile(save.fileName)) continue
                 clientSaves.add(
                     ClientSaveState(
                         romId = romId,
@@ -399,6 +402,59 @@ class SyncCoordinator(
             }
         }
 
+        // 4b. Save states: fuera del negotiate (solo saves). Se suben los que
+        // faltan en el servidor y se bajan los que faltan en local; si ambos
+        // existen, gana el más reciente.
+        val stateUploadedFiles = mutableListOf<String>()
+        val stateDownloadedFiles = mutableListOf<String>()
+        var statesMoved = 0
+        var stateFailures = 0
+        for ((romId, allLocal) in localSavesMap) {
+            val states = allLocal.filter {
+                com.davidadrianrg.atril.core.sync.SaveNames.isStateFile(it.fileName)
+            }
+            if (states.isEmpty()) continue
+            val rom = downloadedRoms.find { it.romId == romId } ?: continue
+            val handler = handlerByRom[romId] ?: continue
+            val config = platformConfigs[rom.platformSlug]
+            val rawBase = resolveSavesBasePath(rom, config, retroArchBase)
+            val effectiveBase = stageFor(rawBase)
+            val outcome = com.davidadrianrg.atril.core.sync.StateSync.syncRom(
+                api = api,
+                info = com.davidadrianrg.atril.core.sync.StateSync.RomInfo(
+                    romId = rom.romId,
+                    romName = rom.name,
+                    romFileName = rom.fileName,
+                    platformSlug = rom.platformSlug,
+                    savesBasePath = effectiveBase,
+                ),
+                localStates = states,
+                handler = handler,
+                tempDir = cacheDir,
+                backup = { name, file -> backupManager?.backup(romId, name, file) },
+                log = { Log.w(TAG, it) },
+            )
+            statesMoved += outcome.uploaded + outcome.downloaded
+            stateUploadedFiles += outcome.uploadedFiles
+            stateDownloadedFiles += outcome.downloadedFiles
+            if (outcome.downloaded > 0) commitStaged(rawBase)
+            stateFailures += outcome.failures.size
+            outcome.failures.forEach { f ->
+                failedRomIds.add(f.romId)
+                failures.add(
+                    FailedOpInfo(
+                        romId = f.romId,
+                        romName = f.romName,
+                        fileName = f.fileName,
+                        action = tr("sync.failed.action.upload"),
+                        reason = f.reason,
+                    ),
+                )
+            }
+        }
+        completed += statesMoved
+        failed += stateFailures
+
         // 5. Cerrar sesión
         try {
             api.completeSession(
@@ -433,14 +489,22 @@ class SyncCoordinator(
         cleanupStaged()
 
         SyncResult(
-            uploaded = negotiateResponse.operations.count { it.action == "upload" },
-            downloaded = negotiateResponse.operations.count { it.action == "download" },
+            uploaded = negotiateResponse.operations.count { it.action == "upload" } + stateUploadedFiles.size,
+            downloaded = negotiateResponse.operations.count { it.action == "download" } + stateDownloadedFiles.size,
             uploadedFiles = negotiateResponse.operations
                 .filter { it.action == "upload" }
-                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName },
+                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName } +
+                stateUploadedFiles.map { name ->
+                    downloadedRoms.find { rom -> rom.fileName.substringBeforeLast('.') == name.substringBeforeLast('.') }?.name
+                        ?: name
+                },
             downloadedFiles = negotiateResponse.operations
                 .filter { it.action == "download" }
-                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName },
+                .map { op -> downloadedRoms.find { it.romId == op.romId }?.name ?: op.fileName } +
+                stateDownloadedFiles.map { name ->
+                    downloadedRoms.find { rom -> rom.fileName.substringBeforeLast('.') == name.substringBeforeLast('.') }?.name
+                        ?: name
+                },
             conflicts = conflicts.size,
             autoResolvedConflicts = autoResolvedConflicts,
             conflictDetails = conflicts.map { op ->
@@ -513,7 +577,7 @@ class SyncCoordinator(
                 savesBasePath = effectiveBasePath,
                 romLocalPath = rom.localPath,
             )
-            val clientSaves = localSaves.map { save ->
+            val clientSaves = localSaves.filterNot { com.davidadrianrg.atril.core.sync.SaveNames.isStateFile(it.fileName) }.map { save ->
                 ClientSaveState(
                     romId = rom.romId,
                     fileName = save.fileName,
@@ -666,7 +730,7 @@ class SyncCoordinator(
                     savesBasePath = effectiveBasePath,
                     romLocalPath = rom.localPath,
                 )
-                val clientSaves = localSaves.map { save ->
+                val clientSaves = localSaves.filterNot { com.davidadrianrg.atril.core.sync.SaveNames.isStateFile(it.fileName) }.map { save ->
                     ClientSaveState(
                         romId = rom.romId,
                         fileName = save.fileName,

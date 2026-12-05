@@ -19,6 +19,11 @@ object SaveNames {
 
     private val VERSION_TAG = Regex("""\s*\[\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}](?=\.[^.]+$)""")
 
+    /** `.state`, `.state1`… y `.state.auto` (save states de RetroArch). */
+    private val STATE_FILE = Regex(""".*\.state(\d*|\.auto)$""", RegexOption.IGNORE_CASE)
+
+    fun isStateFile(fileName: String): Boolean = STATE_FILE.matches(fileName)
+
     fun stripVersionTag(fileName: String): String =
         VERSION_TAG.replace(fileName, "")
 
