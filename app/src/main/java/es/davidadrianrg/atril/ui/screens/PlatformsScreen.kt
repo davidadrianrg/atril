@@ -70,6 +70,8 @@ import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
+import es.davidadrianrg.atril.ui.viewmodel.LibraryStats
+import es.davidadrianrg.atril.ui.viewmodel.PlatformStat
 import es.davidadrianrg.atril.ui.viewmodel.PlatformsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -393,6 +395,7 @@ fun PlatformsScreen() {
                         onDownloadStorageChange = { id, storage ->
                             viewModel.updatePlatformDownloadStorage(id, storage)
                         },
+                        localStat = localStatFor(libraryStats, platform.slug),
                     )
                 }
             }
@@ -414,6 +417,7 @@ private fun PlatformCard(
     onEmulatorChange: (Int, String?) -> Unit,
     onSavesPathChange: (Int, String?) -> Unit,
     onDownloadStorageChange: (Int, es.davidadrianrg.atril.domain.model.PlatformDownloadStorage) -> Unit,
+    localStat: PlatformStat? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val availableEmulators = remember(platform.slug) {
@@ -479,13 +483,28 @@ private fun PlatformCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val localRomCount = localStat?.romCount ?: 0
                         Text(
-                            "${platform.slug} • ${platform.romCount} ROMs • $currentEmulator",
+                            "${platform.slug} • ${platform.romCount} ROMs • $currentEmulator" +
+                                if (localRomCount > 0) {
+                                    " • " + tr("platforms.card.local_count", localRomCount)
+                                } else {
+                                    ""
+                                },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (localStat != null && localStat.totalBytes > 0) {
+                            Text(
+                                formatStatsBytes(localStat.totalBytes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 // Botón de expandir configuración (sync, export y destino de
@@ -779,6 +798,10 @@ private fun PlatformCard(
         }
     }
 }
+
+/** Devuelve el stat local de una plataforma, o null si no hay descargas suyas. */
+internal fun localStatFor(stats: LibraryStats?, slug: String): PlatformStat? =
+    stats?.byPlatform?.firstOrNull { it.platformSlug == slug }
 
 /** 1_500_000_000 → "1.4 GB" para la tarjeta de estadísticas. */
 private fun formatStatsBytes(bytes: Long): String {
