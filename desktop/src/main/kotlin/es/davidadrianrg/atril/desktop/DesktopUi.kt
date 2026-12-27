@@ -101,6 +101,7 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
 import es.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry
@@ -1941,6 +1942,7 @@ fun ShelfScreen(state: DesktopAppState) {
     val selectedGame by state.selectedGame.collectAsState()
     var detailDto by remember { mutableStateOf<RomDto?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     val ratioCache = remember { mutableStateMapOf<String, Float>() }
 
     // El botón "Volver" de GameDetailPanel limpia selectedGame: cerramos el detalle.
@@ -1980,9 +1982,12 @@ fun ShelfScreen(state: DesktopAppState) {
             platformFilter = null
         }
     }
-    val visibleItems = items.filter { (entry, dto) ->
-        platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
-    }
+    val visibleItems = TitleSearch.filter(
+        items.filter { (entry, dto) ->
+            platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
+        },
+        searchQuery,
+    ) { it.second.name }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -2014,6 +2019,44 @@ fun ShelfScreen(state: DesktopAppState) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (items.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    tr("shelf.search_placeholder"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.desktopFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.05f,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Close,
+                                            contentDescription = tr("shelf.search_clear"),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .width(260.dp)
+                                .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
                         Text(
@@ -2064,6 +2107,32 @@ fun ShelfScreen(state: DesktopAppState) {
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    items.isNotEmpty() && visibleItems.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                AppIcons.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                tr("shelf.search_empty"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.desktopFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            ) {
+                                Text(tr("shelf.search_clear"))
+                            }
+                        }
                     }
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         val horizontalPadding = 16.dp

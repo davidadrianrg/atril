@@ -24,14 +24,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,6 +71,7 @@ import coil.request.ImageRequest
 import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
@@ -106,6 +114,8 @@ fun ShelfScreen() {
     var selectedRomId by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<ShelfItem?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     // Ratios ya medidos por URL: al hacer scroll y volver a una tarjeta no
     // se recoloca con el ratio de respaldo.
     val ratioCache = remember { mutableStateMapOf<String, Float>() }
@@ -121,9 +131,10 @@ fun ShelfScreen() {
             platformFilter = null
         }
     }
-    val visibleItems = items.filter {
+    val platformFiltered = items.filter {
         platformFilter == null || it.rom.platformSlug == platformFilter
     }
+    val visibleItems = TitleSearch.filter(platformFiltered, searchQuery) { it.rom.name }
 
     // Foco con mando/teclado: un FocusRequester por tarjeta para poder
     // enfocar la primera al entrar y devolver el foco a la que abrió la hoja.
@@ -168,7 +179,16 @@ fun ShelfScreen() {
             ),
     ) {
         Column(Modifier.fillMaxSize()) {
-            ShelfHeader(count = visibleItems.size)
+            ShelfHeader(
+                count = visibleItems.size,
+                searchExpanded = searchExpanded,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                onToggleSearch = {
+                    if (searchExpanded) searchQuery = ""
+                    searchExpanded = !searchExpanded
+                },
+            )
 
             if (platformsInShelf.size > 1) {
                 LazyRow(
@@ -230,6 +250,37 @@ fun ShelfScreen() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+                }
+
+                items.isNotEmpty() && visibleItems.isEmpty() -> Box(
+                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            tr("shelf.search_empty"),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
+                        ) {
+                            Text(tr("shelf.search_clear"))
+                        }
+                    }
                 }
 
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -360,33 +411,101 @@ fun ShelfScreen() {
 }
 
 @Composable
-private fun ShelfHeader(count: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                tr("nav.shelf"),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                tr("shelf.subtitle"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun ShelfHeader(
+    count: Int,
+    searchExpanded: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleSearch: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    tr("nav.shelf"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    tr("shelf.subtitle"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = onToggleSearch,
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+            ) {
+                Icon(
+                    if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = tr(
+                        if (searchExpanded) "shelf.search_clear" else "shelf.search_placeholder"
+                    ),
+                )
+            }
+            if (count > 0) {
+                Text(
+                    tr("shelf.count", count.toString()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
-        if (count > 0) {
-            Text(
-                tr("shelf.count", count.toString()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+        if (searchExpanded) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        tr("shelf.search_placeholder"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.atrilFocusVisual(
+                                shape = RoundedCornerShape(50),
+                                scale = 1.05f,
+                            ),
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = tr("shelf.search_clear"),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .fillMaxWidth()
+                    .atrilFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
             )
         }
     }
