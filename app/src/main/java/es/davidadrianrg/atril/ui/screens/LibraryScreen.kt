@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Album
@@ -191,6 +193,7 @@ fun LibraryScreen() {
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val romsWithStatus by viewModel.romsWithStatus.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
     val selectedPlatformId by viewModel.selectedPlatformId.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
@@ -280,10 +283,30 @@ fun LibraryScreen() {
     // tarjeta que abrió la hoja de detalle al cerrarla.
     val cardFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val platformSelectorRequester = remember { FocusRequester() }
+    val retryRequester = remember { FocusRequester() }
     var initialFocusDone by remember { mutableStateOf(false) }
     var pendingGridFocus by remember { mutableStateOf(false) }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
     val firstRomId = filteredRoms.firstOrNull()?.rom?.id
+    // Qué pintar en la zona de contenido (puro y testeado en LibraryContentState).
+    val contentState = libraryContentState(
+        isLoading = isLoading,
+        error = error,
+        itemCount = filteredRoms.size,
+        isSearchActive = searchQuery.isNotBlank(),
+        filter = when (selectedFilter) {
+            RomFilter.ALL -> LibraryFilterKind.ALL
+            RomFilter.MISSING -> LibraryFilterKind.MISSING
+            RomFilter.DOWNLOADED -> LibraryFilterKind.DOWNLOADED
+        },
+    )
+    // Si el error es lo único que hay en pantalla, el foco inicial cae en
+    // Reintentar para poder reintentar con el mando sin buscar el botón.
+    LaunchedEffect(contentState is LibraryContentState.Error, selectedPlatformId) {
+        if (contentState is LibraryContentState.Error && selectedPlatformId != null) {
+            requestFocusWhenReady(retryRequester)
+        }
+    }
     // Sin plataforma elegida, el foco inicial cae en el selector de plataforma.
     LaunchedEffect(selectedPlatformId) {
         if (selectedPlatformId == null) {
@@ -770,7 +793,7 @@ fun LibraryScreen() {
             }
 
             // ── Grid of games ───────────────────────────────────────────
-            if (isLoading && romsWithStatus.isEmpty()) {
+            if (contentState is LibraryContentState.Loading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -792,25 +815,61 @@ fun LibraryScreen() {
                 return@Column
             }
 
+            // ── Error de carga sin nada que enseñar ─────────────────────
+            if (contentState is LibraryContentState.Error) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    es.davidadrianrg.atril.ui.components.EmptyState(
+                        icon = Icons.Filled.ErrorOutline,
+                        title = tr("library.error.load_failed.title"),
+                        description = contentState.message,
+                        action = {
+                            Button(
+                                onClick = {
+                                    viewModel.refresh(settings.serverUrl, settings.apiKey)
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                    focusRequester = retryRequester,
+                                ),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(tr("downloads.retry"))
+                            }
+                        },
+                    )
+                }
+                return@Column
+            }
+
             // ── Empty state ─────────────────────────────────────────────
-            if (filteredRoms.isEmpty() && !isLoading && !isLoadingMore) {
-                val (icon, title, message) = when {
-                    searchQuery.isNotBlank() -> Triple(
+            if (contentState is LibraryContentState.Empty) {
+                val (icon, title, message) = when (contentState.kind) {
+                    LibraryEmptyKind.NO_RESULTS -> Triple(
                         Icons.Filled.Search,
                         tr("library.empty.no_results.title"),
                         tr("android.library.empty.no_results.description", searchQuery),
                     )
-                    selectedFilter == RomFilter.MISSING -> Triple(
+                    LibraryEmptyKind.ALL_DOWNLOADED -> Triple(
                         Icons.Outlined.DownloadDone,
                         tr("library.empty.all_downloaded.title"),
                         tr("android.library.empty.all_downloaded.description"),
                     )
-                    selectedFilter == RomFilter.DOWNLOADED -> Triple(
+                    LibraryEmptyKind.NO_DOWNLOADS -> Triple(
                         Icons.Outlined.Download,
                         tr("library.empty.no_downloads.title"),
                         tr("android.library.empty.no_downloads.description"),
                     )
-                    else -> Triple(
+                    LibraryEmptyKind.NO_GAMES -> Triple(
                         Icons.Outlined.SportsEsports,
                         tr("library.empty.no_games.title"),
                         tr("android.library.empty.no_games.description"),
