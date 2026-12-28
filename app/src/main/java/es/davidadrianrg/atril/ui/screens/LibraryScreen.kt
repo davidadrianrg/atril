@@ -125,12 +125,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.StatFs
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -139,6 +143,8 @@ import coil.compose.AsyncImage
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import es.davidadrianrg.atril.AtrilApplication
+import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.DetailFormat
 import es.davidadrianrg.atril.domain.model.DownloadStatus
@@ -360,6 +366,24 @@ fun LibraryScreen() {
     // Destino elegido en el diálogo batch (null = interna; ruta = SD).
     var batchSelectedRoot by remember { mutableStateOf<String?>(null) }
 
+    // Estimación del batch: suma de tamaños de las ROMs faltantes y espacio
+    // libre del destino elegido (null = aún sin leer / StatFs falló).
+    val batchSizes = remember(missingRoms) { missingRoms.map { it.fileSizeBytes } }
+    var batchFreeBytes by remember { mutableStateOf<Long?>(null) }
+    val batchEstimate: BatchDownloadEstimate = remember(batchSizes, batchFreeBytes) {
+        estimateBatchDownload(batchSizes, batchFreeBytes)
+    }
+    val batchDestinationPath = batchSelectedRoot ?: settings.romsRootPath
+    val batchDestinationName = if (batchSelectedRoot == null) {
+        tr("android.library.storage_internal")
+    } else {
+        tr("android.library.storage_sd")
+    }
+
+    // Libre de cada ruta en el selector de destino de una ROM individual.
+    var romInternalFreeBytes by remember { mutableStateOf<Long?>(null) }
+    var romSdFreeBytes by remember { mutableStateOf<Long?>(null) }
+
     // Devuelve el foco a la tarjeta que abrió la hoja/diálogo cuando se cierran.
     LaunchedEffect(selectedRom?.id, romPendingDestination?.id, romToDelete?.id, restoreFocusRomId) {
         if (selectedRom == null && romPendingDestination == null && romToDelete == null &&
@@ -377,6 +401,25 @@ fun LibraryScreen() {
         if (showBatchDialog) {
             batchSelectedRoot = batchDefaultRoot
         }
+    }
+
+    // Recalcula el libre del destino cada vez que se abre el diálogo o se
+    // cambia de chip (interna <-> SD).
+    LaunchedEffect(showBatchDialog, batchDestinationPath) {
+        if (!showBatchDialog) return@LaunchedEffect
+        batchFreeBytes = null
+        batchFreeBytes = readFreeBytes(batchDestinationPath)
+    }
+
+    // Lee el libre de las dos rutas al abrir el selector de destino individual.
+    LaunchedEffect(romPendingDestination?.id, settings.romsRootPath, settings.secondaryRomsPath) {
+        if (romPendingDestination == null) {
+            romInternalFreeBytes = null
+            romSdFreeBytes = null
+            return@LaunchedEffect
+        }
+        romInternalFreeBytes = readFreeBytes(settings.romsRootPath)
+        romSdFreeBytes = readFreeBytes(settings.secondaryRomsPath)
     }
 
     /** Encola la descarga de un juego (con destino explícito o el principal). */
@@ -1059,6 +1102,37 @@ fun LibraryScreen() {
                     Text(
                         tr("android.library.batch.confirm", missingRoms.size, platformName),
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        tr(
+                            "android.library.batch.total",
+                            if (batchEstimate.totalBytes > 0L) {
+                                formatBytesForUi(batchEstimate.totalBytes)
+                            } else {
+                                tr("android.library.batch.unknown_size")
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    batchFreeBytes?.let { free ->
+                        Text(
+                            tr(
+                                "android.library.batch.free",
+                                batchDestinationName,
+                                formatBytesForUi(free),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (batchEstimate.fits == false) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            tr("android.library.batch.not_enough_space"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (settings.dualRomsPathsEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -1091,6 +1165,7 @@ fun LibraryScreen() {
             },
             confirmButton = {
                 TextButton(
+                    enabled = batchEstimate.fits != false,
                     onClick = {
                         viewModel.enqueueBatchDownload(
                             roms = missingRoms,
@@ -1143,12 +1218,26 @@ fun LibraryScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    romInternalFreeBytes?.let { free ->
+                        Text(
+                            tr("android.library.free_space", formatBytesForUi(free)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         settings.secondaryRomsPath,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    romSdFreeBytes?.let { free ->
+                        Text(
+                            tr("android.library.free_space", formatBytesForUi(free)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -2305,4 +2394,22 @@ private fun formatFileSize(bytes: Long): String {
         unitIndex++
     }
     return if (unitIndex == 0) "${bytes}B" else String.format("%.1f %s", size, units[unitIndex])
+}
+
+/**
+ * Bytes libres del volumen que contiene [path], subiendo al ancestro existente
+ * más cercano cuando la carpeta aún no se ha creado. Devuelve null si StatFs
+ * falla o la ruta está vacía; se ejecuta siempre fuera del hilo principal.
+ */
+private suspend fun readFreeBytes(path: String?): Long? = withContext(Dispatchers.IO) {
+    if (path.isNullOrBlank()) return@withContext null
+    runCatching {
+        var dir = File(path)
+        while (!dir.exists()) {
+            val parent = dir.parentFile
+            if (parent == null) break
+            dir = parent
+        }
+        StatFs(dir.absolutePath).availableBytes
+    }.getOrNull()
 }
