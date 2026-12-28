@@ -209,6 +209,12 @@ class LibraryViewModel(
         _selectedPlatformId.value = platformId
         currentSearch = null
         _platformAllRoms.value = emptyList()
+        // Vacía la rejilla antes de cargar la plataforma nueva para no dejar
+        // los juegos de la anterior si la nueva carga falla. isLoading evita
+        // que se pinte el estado vacío en el hueco entre limpiar y cargar.
+        _isLoading.value = true
+        _error.value = null
+        _roms.value = emptyList()
         loadRoms(serverUrl, apiKey, reset = true)
     }
 
