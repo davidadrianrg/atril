@@ -103,9 +103,13 @@ import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
+import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun DesktopApp(state: DesktopAppState) {
@@ -993,7 +997,26 @@ private fun visiblePlatformsLabel(state: DesktopAppState, selSlug: String?): Str
 @Composable
 fun DownloadsScreen(state: DesktopAppState) {
     val tasks by state.tasks.collectAsState()
+    val stats by state.localStats.collectAsState()
     val active = tasks.count { it.active }
+
+    LaunchedEffect(Unit) { state.refreshLocalStats() }
+
+    // El resumen se recalcula al cambiar la cola o los stats locales; la
+    // lectura de espacio libre va en IO para no bloquear la UI.
+    val romsRoot = state.config.romsRoot
+    var storage by remember { mutableStateOf(StorageSummary(0, 0L, null)) }
+    LaunchedEffect(tasks, stats, romsRoot) {
+        storage = withContext(Dispatchers.IO) {
+            val root = File(romsRoot)
+            val free = if (root.exists()) runCatching { root.usableSpace }.getOrNull() else null
+            StorageSummary(
+                downloadedCount = stats.values.sumOf { it.romCount },
+                downloadedBytes = stats.values.sumOf { it.totalBytes },
+                freeBytes = free,
+            )
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenHeader(
@@ -1012,6 +1035,8 @@ fun DownloadsScreen(state: DesktopAppState) {
             }
         }
         Spacer(Modifier.height(12.dp))
+
+        DownloadsStorageCard(storage)
 
         if (tasks.isEmpty()) {
             EmptyState(
@@ -1035,6 +1060,45 @@ fun DownloadsScreen(state: DesktopAppState) {
         }
     }
 }
+
+@Composable
+private fun DownloadsStorageCard(summary: StorageSummary) {
+    Card(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                tr(
+                    "downloads.storage_used",
+                    formatStorageBytes(summary.downloadedBytes),
+                    summary.downloadedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            summary.freeBytes?.let { free ->
+                Text(
+                    tr("downloads.storage_free", formatStorageBytes(free)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (summary.lowSpace) {
+                Text(
+                    tr("downloads.storage_low"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** formatBytes devuelve «—» para 0; en el resumen de espacio queremos «0 B». */
+private fun formatStorageBytes(bytes: Long): String =
+    if (bytes <= 0L) "0 B" else formatBytes(bytes)
 
 @Composable
 private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
