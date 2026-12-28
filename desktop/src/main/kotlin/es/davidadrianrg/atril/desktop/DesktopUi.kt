@@ -2166,10 +2166,22 @@ fun ShelfScreen(state: DesktopAppState) {
                         CircularProgressIndicator()
                     }
                     items.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            tr("shelf.empty"),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        EmptyState(
+                            icon = AppIcons.Shelf,
+                            title = tr("shelf.empty"),
+                            description = tr("shelf.empty.description"),
+                            action = {
+                                Button(
+                                    onClick = { state.navigate(Section.LIBRARY) },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.desktopFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.05f,
+                                    ),
+                                ) {
+                                    Text(tr("shelf.empty.action"))
+                                }
+                            },
                         )
                     }
                     items.isNotEmpty() && visibleItems.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
