@@ -101,11 +101,16 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
+import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun DesktopApp(state: DesktopAppState) {
@@ -993,7 +998,26 @@ private fun visiblePlatformsLabel(state: DesktopAppState, selSlug: String?): Str
 @Composable
 fun DownloadsScreen(state: DesktopAppState) {
     val tasks by state.tasks.collectAsState()
+    val stats by state.localStats.collectAsState()
     val active = tasks.count { it.active }
+
+    LaunchedEffect(Unit) { state.refreshLocalStats() }
+
+    // El resumen se recalcula al cambiar la cola o los stats locales; la
+    // lectura de espacio libre va en IO para no bloquear la UI.
+    val romsRoot = state.config.romsRoot
+    var storage by remember { mutableStateOf(StorageSummary(0, 0L, null)) }
+    LaunchedEffect(tasks, stats, romsRoot) {
+        storage = withContext(Dispatchers.IO) {
+            val root = File(romsRoot)
+            val free = if (root.exists()) runCatching { root.usableSpace }.getOrNull() else null
+            StorageSummary(
+                downloadedCount = stats.values.sumOf { it.romCount },
+                downloadedBytes = stats.values.sumOf { it.totalBytes },
+                freeBytes = free,
+            )
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         ScreenHeader(
@@ -1012,6 +1036,8 @@ fun DownloadsScreen(state: DesktopAppState) {
             }
         }
         Spacer(Modifier.height(12.dp))
+
+        DownloadsStorageCard(storage)
 
         if (tasks.isEmpty()) {
             EmptyState(
@@ -1035,6 +1061,45 @@ fun DownloadsScreen(state: DesktopAppState) {
         }
     }
 }
+
+@Composable
+private fun DownloadsStorageCard(summary: StorageSummary) {
+    Card(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                tr(
+                    "downloads.storage_used",
+                    formatStorageBytes(summary.downloadedBytes),
+                    summary.downloadedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            summary.freeBytes?.let { free ->
+                Text(
+                    tr("downloads.storage_free", formatStorageBytes(free)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (summary.lowSpace) {
+                Text(
+                    tr("downloads.storage_low"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** formatBytes devuelve «—» para 0; en el resumen de espacio queremos «0 B». */
+private fun formatStorageBytes(bytes: Long): String =
+    if (bytes <= 0L) "0 B" else formatBytes(bytes)
 
 @Composable
 private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
@@ -1941,6 +2006,7 @@ fun ShelfScreen(state: DesktopAppState) {
     val selectedGame by state.selectedGame.collectAsState()
     var detailDto by remember { mutableStateOf<RomDto?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     val ratioCache = remember { mutableStateMapOf<String, Float>() }
 
     // El botón "Volver" de GameDetailPanel limpia selectedGame: cerramos el detalle.
@@ -1980,9 +2046,12 @@ fun ShelfScreen(state: DesktopAppState) {
             platformFilter = null
         }
     }
-    val visibleItems = items.filter { (entry, dto) ->
-        platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
-    }
+    val visibleItems = TitleSearch.filter(
+        items.filter { (entry, dto) ->
+            platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
+        },
+        searchQuery,
+    ) { it.second.name }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -2014,6 +2083,44 @@ fun ShelfScreen(state: DesktopAppState) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (items.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    tr("shelf.search_placeholder"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.desktopFocusVisual(
+                                            shape = RoundedCornerShape(50),
+                                            scale = 1.05f,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Close,
+                                            contentDescription = tr("shelf.search_clear"),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .width(260.dp)
+                                .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
                         Text(
@@ -2059,11 +2166,49 @@ fun ShelfScreen(state: DesktopAppState) {
                         CircularProgressIndicator()
                     }
                     items.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            tr("shelf.empty"),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        EmptyState(
+                            icon = AppIcons.Shelf,
+                            title = tr("shelf.empty"),
+                            description = tr("shelf.empty.description"),
+                            action = {
+                                Button(
+                                    onClick = { state.navigate(Section.LIBRARY) },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.desktopFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.05f,
+                                    ),
+                                ) {
+                                    Text(tr("shelf.empty.action"))
+                                }
+                            },
                         )
+                    }
+                    items.isNotEmpty() && visibleItems.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                AppIcons.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                tr("shelf.search_empty"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.desktopFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            ) {
+                                Text(tr("shelf.search_clear"))
+                            }
+                        }
                     }
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         val horizontalPadding = 16.dp

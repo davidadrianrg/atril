@@ -46,6 +46,7 @@ fun EmptyState(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "empty_state")
     val iconAlpha by infiniteTransition.animateFloat(
@@ -108,6 +109,10 @@ fun EmptyState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            if (action != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                action()
+            }
         }
     }
 }

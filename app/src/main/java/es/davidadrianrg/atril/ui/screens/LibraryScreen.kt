@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Album
@@ -123,12 +125,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.StatFs
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -137,7 +143,10 @@ import coil.compose.AsyncImage
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import es.davidadrianrg.atril.AtrilApplication
+import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
 import es.davidadrianrg.atril.core.ui.DetailFormat
 import es.davidadrianrg.atril.domain.model.DownloadStatus
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
@@ -191,7 +200,26 @@ fun LibraryScreen() {
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val romsWithStatus by viewModel.romsWithStatus.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
     val selectedPlatformId by viewModel.selectedPlatformId.collectAsState()
+    val lastPlatformId by container.settingsRepository.lastPlatformId.collectAsState(initial = null)
+
+    // Restaura la última plataforma elegida (si sigue siendo visible) una sola
+    // vez al entrar; sin valor válido se mantiene el flujo de siempre.
+    var restoreAttempted by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.isConfigured, platforms, lastPlatformId, selectedPlatformId) {
+        if (restoreAttempted) return@LaunchedEffect
+        if (!settings.isConfigured || platforms.isEmpty()) return@LaunchedEffect
+        if (selectedPlatformId != null) {
+            restoreAttempted = true
+            return@LaunchedEffect
+        }
+        val restoredId = LibraryPlatformRestore.resolve(lastPlatformId, platforms.map { it.id })
+        if (restoredId != null) {
+            restoreAttempted = true
+            viewModel.selectPlatform(restoredId, settings.serverUrl, settings.apiKey)
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(RomFilter.ALL) }
@@ -280,10 +308,30 @@ fun LibraryScreen() {
     // tarjeta que abrió la hoja de detalle al cerrarla.
     val cardFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val platformSelectorRequester = remember { FocusRequester() }
+    val retryRequester = remember { FocusRequester() }
     var initialFocusDone by remember { mutableStateOf(false) }
     var pendingGridFocus by remember { mutableStateOf(false) }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
     val firstRomId = filteredRoms.firstOrNull()?.rom?.id
+    // Qué pintar en la zona de contenido (puro y testeado en LibraryContentState).
+    val contentState = libraryContentState(
+        isLoading = isLoading,
+        error = error,
+        itemCount = filteredRoms.size,
+        isSearchActive = searchQuery.isNotBlank(),
+        filter = when (selectedFilter) {
+            RomFilter.ALL -> LibraryFilterKind.ALL
+            RomFilter.MISSING -> LibraryFilterKind.MISSING
+            RomFilter.DOWNLOADED -> LibraryFilterKind.DOWNLOADED
+        },
+    )
+    // Si el error es lo único que hay en pantalla, el foco inicial cae en
+    // Reintentar para poder reintentar con el mando sin buscar el botón.
+    LaunchedEffect(contentState is LibraryContentState.Error, selectedPlatformId) {
+        if (contentState is LibraryContentState.Error && selectedPlatformId != null) {
+            requestFocusWhenReady(retryRequester)
+        }
+    }
     // Sin plataforma elegida, el foco inicial cae en el selector de plataforma.
     LaunchedEffect(selectedPlatformId) {
         if (selectedPlatformId == null) {
@@ -337,6 +385,24 @@ fun LibraryScreen() {
     // Destino elegido en el diálogo batch (null = interna; ruta = SD).
     var batchSelectedRoot by remember { mutableStateOf<String?>(null) }
 
+    // Estimación del batch: suma de tamaños de las ROMs faltantes y espacio
+    // libre del destino elegido (null = aún sin leer / StatFs falló).
+    val batchSizes = remember(missingRoms) { missingRoms.map { it.fileSizeBytes } }
+    var batchFreeBytes by remember { mutableStateOf<Long?>(null) }
+    val batchEstimate: BatchDownloadEstimate = remember(batchSizes, batchFreeBytes) {
+        estimateBatchDownload(batchSizes, batchFreeBytes)
+    }
+    val batchDestinationPath = batchSelectedRoot ?: settings.romsRootPath
+    val batchDestinationName = if (batchSelectedRoot == null) {
+        tr("android.library.storage_internal")
+    } else {
+        tr("android.library.storage_sd")
+    }
+
+    // Libre de cada ruta en el selector de destino de una ROM individual.
+    var romInternalFreeBytes by remember { mutableStateOf<Long?>(null) }
+    var romSdFreeBytes by remember { mutableStateOf<Long?>(null) }
+
     // Devuelve el foco a la tarjeta que abrió la hoja/diálogo cuando se cierran.
     LaunchedEffect(selectedRom?.id, romPendingDestination?.id, romToDelete?.id, restoreFocusRomId) {
         if (selectedRom == null && romPendingDestination == null && romToDelete == null &&
@@ -354,6 +420,25 @@ fun LibraryScreen() {
         if (showBatchDialog) {
             batchSelectedRoot = batchDefaultRoot
         }
+    }
+
+    // Recalcula el libre del destino cada vez que se abre el diálogo o se
+    // cambia de chip (interna <-> SD).
+    LaunchedEffect(showBatchDialog, batchDestinationPath) {
+        if (!showBatchDialog) return@LaunchedEffect
+        batchFreeBytes = null
+        batchFreeBytes = readFreeBytes(batchDestinationPath)
+    }
+
+    // Lee el libre de las dos rutas al abrir el selector de destino individual.
+    LaunchedEffect(romPendingDestination?.id, settings.romsRootPath, settings.secondaryRomsPath) {
+        if (romPendingDestination == null) {
+            romInternalFreeBytes = null
+            romSdFreeBytes = null
+            return@LaunchedEffect
+        }
+        romInternalFreeBytes = readFreeBytes(settings.romsRootPath)
+        romSdFreeBytes = readFreeBytes(settings.secondaryRomsPath)
     }
 
     /** Encola la descarga de un juego (con destino explícito o el principal). */
@@ -594,6 +679,7 @@ fun LibraryScreen() {
                                 ),
                                 onClick = {
                                     searchQuery = ""
+                                    scope.launch { container.settingsRepository.setLastPlatformId(platform.id) }
                                     viewModel.selectPlatform(platform.id, settings.serverUrl, settings.apiKey)
                                     platformMenuExpanded = false
                                     pendingGridFocus = true
@@ -770,7 +856,7 @@ fun LibraryScreen() {
             }
 
             // ── Grid of games ───────────────────────────────────────────
-            if (isLoading && romsWithStatus.isEmpty()) {
+            if (contentState is LibraryContentState.Loading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -792,25 +878,61 @@ fun LibraryScreen() {
                 return@Column
             }
 
+            // ── Error de carga sin nada que enseñar ─────────────────────
+            if (contentState is LibraryContentState.Error) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    es.davidadrianrg.atril.ui.components.EmptyState(
+                        icon = Icons.Filled.ErrorOutline,
+                        title = tr("library.error.load_failed.title"),
+                        description = contentState.message,
+                        action = {
+                            Button(
+                                onClick = {
+                                    viewModel.refresh(settings.serverUrl, settings.apiKey)
+                                },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                    focusRequester = retryRequester,
+                                ),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(tr("downloads.retry"))
+                            }
+                        },
+                    )
+                }
+                return@Column
+            }
+
             // ── Empty state ─────────────────────────────────────────────
-            if (filteredRoms.isEmpty() && !isLoading && !isLoadingMore) {
-                val (icon, title, message) = when {
-                    searchQuery.isNotBlank() -> Triple(
+            if (contentState is LibraryContentState.Empty) {
+                val (icon, title, message) = when (contentState.kind) {
+                    LibraryEmptyKind.NO_RESULTS -> Triple(
                         Icons.Filled.Search,
                         tr("library.empty.no_results.title"),
                         tr("android.library.empty.no_results.description", searchQuery),
                     )
-                    selectedFilter == RomFilter.MISSING -> Triple(
+                    LibraryEmptyKind.ALL_DOWNLOADED -> Triple(
                         Icons.Outlined.DownloadDone,
                         tr("library.empty.all_downloaded.title"),
                         tr("android.library.empty.all_downloaded.description"),
                     )
-                    selectedFilter == RomFilter.DOWNLOADED -> Triple(
+                    LibraryEmptyKind.NO_DOWNLOADS -> Triple(
                         Icons.Outlined.Download,
                         tr("library.empty.no_downloads.title"),
                         tr("android.library.empty.no_downloads.description"),
                     )
-                    else -> Triple(
+                    LibraryEmptyKind.NO_GAMES -> Triple(
                         Icons.Outlined.SportsEsports,
                         tr("library.empty.no_games.title"),
                         tr("android.library.empty.no_games.description"),
@@ -1000,6 +1122,37 @@ fun LibraryScreen() {
                     Text(
                         tr("android.library.batch.confirm", missingRoms.size, platformName),
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        tr(
+                            "android.library.batch.total",
+                            if (batchEstimate.totalBytes > 0L) {
+                                formatBytesForUi(batchEstimate.totalBytes)
+                            } else {
+                                tr("android.library.batch.unknown_size")
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    batchFreeBytes?.let { free ->
+                        Text(
+                            tr(
+                                "android.library.batch.free",
+                                batchDestinationName,
+                                formatBytesForUi(free),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (batchEstimate.fits == false) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            tr("android.library.batch.not_enough_space"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (settings.dualRomsPathsEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -1032,6 +1185,7 @@ fun LibraryScreen() {
             },
             confirmButton = {
                 TextButton(
+                    enabled = batchEstimate.fits != false,
                     onClick = {
                         viewModel.enqueueBatchDownload(
                             roms = missingRoms,
@@ -1084,12 +1238,26 @@ fun LibraryScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    romInternalFreeBytes?.let { free ->
+                        Text(
+                            tr("android.library.free_space", formatBytesForUi(free)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         settings.secondaryRomsPath,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    romSdFreeBytes?.let { free ->
+                        Text(
+                            tr("android.library.free_space", formatBytesForUi(free)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -2246,4 +2414,22 @@ private fun formatFileSize(bytes: Long): String {
         unitIndex++
     }
     return if (unitIndex == 0) "${bytes}B" else String.format("%.1f %s", size, units[unitIndex])
+}
+
+/**
+ * Bytes libres del volumen que contiene [path], subiendo al ancestro existente
+ * más cercano cuando la carpeta aún no se ha creado. Devuelve null si StatFs
+ * falla o la ruta está vacía; se ejecuta siempre fuera del hilo principal.
+ */
+private suspend fun readFreeBytes(path: String?): Long? = withContext(Dispatchers.IO) {
+    if (path.isNullOrBlank()) return@withContext null
+    runCatching {
+        var dir = File(path)
+        while (!dir.exists()) {
+            val parent = dir.parentFile
+            if (parent == null) break
+            dir = parent
+        }
+        StatFs(dir.absolutePath).availableBytes
+    }.getOrNull()
 }

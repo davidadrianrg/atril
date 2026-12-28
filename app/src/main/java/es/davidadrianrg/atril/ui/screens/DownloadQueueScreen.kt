@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,10 +61,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.domain.model.DownloadTask
+import es.davidadrianrg.atril.domain.model.formatBytesForUi
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.viewmodel.DownloadQueueViewModel
+import es.davidadrianrg.atril.ui.viewmodel.DownloadStorageState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,19 +77,25 @@ fun DownloadQueueScreen() {
 
     val viewModel: DownloadQueueViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { DownloadQueueViewModel(container.downloadManager) }
+            initializer {
+                DownloadQueueViewModel(
+                    downloadManager = container.downloadManager,
+                    romRepository = container.romRepository,
+                    settingsDataStore = container.settingsDataStore,
+                )
+            }
         }
     )
 
     val downloads by viewModel.downloads.collectAsState()
+    val storage by viewModel.storage.collectAsState()
     val compact = es.davidadrianrg.atril.ui.components.rememberWindowInfo().isCompact
 
     val activeCount = downloads.count { it.isRunning || (!it.isCompleted && !it.isFailed) }
     val hasCompletedOrFailed = downloads.any { it.isCompleted || it.isFailed }
-    val hasRunning = downloads.any { it.isRunning }
     val firstTask = downloads.firstOrNull()
     val initialFocusRequester = remember { FocusRequester() }
-    val firstCardHasAction = firstTask?.let { it.isRunning || it.isFailed } == true
+    val firstCardHasAction = firstTask?.let { it.isRunning || it.isQueued || it.isFailed } == true
     InitialFocusEffect(
         initialFocusRequester,
         key = firstTask?.workId,
@@ -137,7 +147,7 @@ fun DownloadQueueScreen() {
                             Text(tr("android.downloads.clear_completed"))
                         }
                     }
-                    if (hasRunning) {
+                    if (activeCount > 0) {
                         TextButton(
                             onClick = { viewModel.cancelAll() },
                             modifier = Modifier.atrilFocusVisual(
@@ -153,27 +163,107 @@ fun DownloadQueueScreen() {
             )
         }
     ) { padding ->
-        if (downloads.isEmpty()) {
-            EmptyDownloads(modifier = Modifier
-                .fillMaxSize()
-                .padding(padding))
-            return@Scaffold
-        }
-
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                .padding(padding),
         ) {
-            items(downloads, key = { it.workId }) { task ->
-                DownloadCard(
-                    task = task,
-                    focusRequester = if (task.workId == firstTask?.workId) initialFocusRequester else null,
-                    onCancel = { viewModel.cancelDownload(task.romId) },
-                    onRetry = { viewModel.retryDownload(task) },
+            DownloadStorageCard(
+                storage = storage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
+
+            if (downloads.isEmpty()) {
+                EmptyDownloads(modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f))
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                ) {
+                    items(downloads, key = { it.workId }) { task ->
+                        DownloadCard(
+                            task = task,
+                            focusRequester = if (task.workId == firstTask?.workId) initialFocusRequester else null,
+                            onCancel = { viewModel.cancelDownload(task.romId) },
+                            onRetry = { viewModel.retryDownload(task) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Tarjeta compacta con lo descargado y el espacio libre del volumen destino. */
+@Composable
+private fun DownloadStorageCard(
+    storage: DownloadStorageState,
+    modifier: Modifier = Modifier,
+) {
+    val summary: StorageSummary = storage.primary
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = tr(
+                    "downloads.storage_used",
+                    formatBytesForUi(summary.downloadedBytes),
+                    summary.downloadedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (storage.dualEnabled) {
+                summary.freeBytes?.let { free ->
+                    Text(
+                        text = "${tr("downloads.storage_internal")} · ${
+                            tr("downloads.storage_free", formatBytesForUi(free))
+                        }",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                storage.secondary?.freeBytes?.let { free ->
+                    Text(
+                        text = "${tr("downloads.storage_sd")} · ${
+                            tr("downloads.storage_free", formatBytesForUi(free))
+                        }",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                summary.freeBytes?.let { free ->
+                    Text(
+                        text = tr("downloads.storage_free", formatBytesForUi(free)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (storage.lowSpace) {
+                Text(
+                    text = tr("downloads.storage_low"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -292,11 +382,18 @@ private fun DownloadCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                } else if (task.isQueued) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        tr("downloads.queued"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             // Action
-            if (task.isRunning) {
+            if (task.isRunning || task.isQueued) {
                 IconButton(
                     onClick = onCancel,
                     modifier = Modifier.atrilFocusVisual(
@@ -374,6 +471,14 @@ private fun StatusBadge(task: DownloadTask) {
                 Icon(
                     Icons.Filled.ErrorOutline,
                     contentDescription = tr("common.error"),
+                    tint = fg,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            task.isQueued -> {
+                Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(24.dp),
                 )

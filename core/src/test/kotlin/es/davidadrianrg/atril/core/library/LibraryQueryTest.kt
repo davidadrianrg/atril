@@ -164,6 +164,46 @@ class LibraryQueryTest {
         assertEquals(listOf(1), entries.map { it.rom.id })
     }
 
+    private fun idsForSearch(roms: List<Rom>, search: String): List<Int> =
+        LibraryQuery.query(roms, RomLibraryAdapter, emptySet(), search = search).map { it.rom.id }
+
+    @Test
+    fun `search ignores accents and matches Pokemon from pokemon`() {
+        val roms = listOf(rom(1, "Pokémon Red"), rom(2, "Chrono Trigger"))
+        assertEquals(listOf(1), idsForSearch(roms, "pokemon"))
+    }
+
+    @Test
+    fun `search with accent finds unaccented title`() {
+        val roms = listOf(rom(1, "Pokemon Red"), rom(2, "Chrono Trigger"))
+        assertEquals(listOf(1), idsForSearch(roms, "pokémon"))
+    }
+
+    @Test
+    fun `search folds enye to n and matches Nino from nino`() {
+        val roms = listOf(rom(1, "Niño"), rom(2, "Chrono Trigger"))
+        assertEquals(listOf(1), idsForSearch(roms, "nino"))
+    }
+
+    @Test
+    fun `search with enye finds unaccented Nino`() {
+        val roms = listOf(rom(1, "Nino"), rom(2, "Chrono Trigger"))
+        assertEquals(listOf(1), idsForSearch(roms, "niño"))
+    }
+
+    @Test
+    fun `search is case-insensitive regardless of query case`() {
+        val roms = listOf(rom(1, "Pokémon Red"), rom(2, "Chrono Trigger"))
+        assertEquals(listOf(1), idsForSearch(roms, "POKEMON"))
+        assertEquals(listOf(1), idsForSearch(roms, "PoKeMoN"))
+    }
+
+    @Test
+    fun `search with no matching title returns empty list`() {
+        val roms = listOf(rom(1, "Pokémon Red"), rom(2, "Chrono Trigger"))
+        assertEquals(emptyList<Int>(), idsForSearch(roms, "zzzz-no-existe"))
+    }
+
     // ── Los 8 órdenes ────────────────────────────────────────────────────
 
     private val sortable = listOf(
