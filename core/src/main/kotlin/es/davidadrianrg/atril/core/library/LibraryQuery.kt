@@ -141,11 +141,11 @@ object LibraryQuery {
         search: String? = null,
         filter: LibraryFilter = LibraryFilter.ALL,
     ): List<LibraryEntry<T>> {
-        val q = search?.trim()?.lowercase().orEmpty()
+        val q = search?.trim().orEmpty()
         val filtered = entries.filter { entry ->
             val regionMatch = region == null ||
                 adapter.regions(entry.rom).any { it.equals(region, ignoreCase = true) }
-            val searchMatch = q.isEmpty() || adapter.name(entry.rom).lowercase().contains(q)
+            val searchMatch = TitleSearch.matches(adapter.name(entry.rom), q)
             val statusMatch = when (filter) {
                 LibraryFilter.ALL -> true
                 LibraryFilter.MISSING -> entry.status != DownloadStatus.DOWNLOADED
