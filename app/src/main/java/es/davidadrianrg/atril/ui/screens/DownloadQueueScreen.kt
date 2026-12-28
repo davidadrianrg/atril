@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,10 +93,9 @@ fun DownloadQueueScreen() {
 
     val activeCount = downloads.count { it.isRunning || (!it.isCompleted && !it.isFailed) }
     val hasCompletedOrFailed = downloads.any { it.isCompleted || it.isFailed }
-    val hasRunning = downloads.any { it.isRunning }
     val firstTask = downloads.firstOrNull()
     val initialFocusRequester = remember { FocusRequester() }
-    val firstCardHasAction = firstTask?.let { it.isRunning || it.isFailed } == true
+    val firstCardHasAction = firstTask?.let { it.isRunning || it.isQueued || it.isFailed } == true
     InitialFocusEffect(
         initialFocusRequester,
         key = firstTask?.workId,
@@ -147,7 +147,7 @@ fun DownloadQueueScreen() {
                             Text(tr("android.downloads.clear_completed"))
                         }
                     }
-                    if (hasRunning) {
+                    if (activeCount > 0) {
                         TextButton(
                             onClick = { viewModel.cancelAll() },
                             modifier = Modifier.atrilFocusVisual(
@@ -382,11 +382,18 @@ private fun DownloadCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                } else if (task.isQueued) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        tr("downloads.queued"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             // Action
-            if (task.isRunning) {
+            if (task.isRunning || task.isQueued) {
                 IconButton(
                     onClick = onCancel,
                     modifier = Modifier.atrilFocusVisual(
@@ -464,6 +471,14 @@ private fun StatusBadge(task: DownloadTask) {
                 Icon(
                     Icons.Filled.ErrorOutline,
                     contentDescription = tr("common.error"),
+                    tint = fg,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            task.isQueued -> {
+                Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(24.dp),
                 )

@@ -25,6 +25,13 @@ data class DownloadTask(
     /** Velocidad de transferencia en bytes/segundo. */
     val speedBps: Long = 0L,
 ) {
+    /**
+     * Tarea aún no ejecutada y no fallida (WorkManager ENQUEUED o BLOCKED:
+     * esperando WiFi, hueco de concurrencia, etc.).
+     */
+    val isQueued: Boolean
+        get() = !isRunning && !isCompleted && !isFailed
+
     /** Texto listo para UI: "1.2 GB / 4.7 GB · 3.1 MB/s". Vacío si sin datos. */
     val byteDetail: String
         get() = buildString {
