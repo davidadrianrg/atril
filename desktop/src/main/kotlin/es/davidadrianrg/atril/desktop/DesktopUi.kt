@@ -101,6 +101,7 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
@@ -293,6 +294,10 @@ fun PlatformsScreen(state: DesktopAppState) {
     val loading by state.loadingPlatforms.collectAsState()
     val connected by state.connected.collectAsState()
     val stats by state.localStats.collectAsState()
+    var platformQuery by remember { mutableStateOf("") }
+    val visiblePlatforms = remember(platforms, platformQuery) {
+        PlatformSearch.filter(platforms, platformQuery, { it.name }, { it.slug })
+    }
 
     LaunchedEffect(connected) {
         if (connected) state.refreshLocalStats()
@@ -303,6 +308,44 @@ fun PlatformsScreen(state: DesktopAppState) {
             tr("nav.platforms"),
             subtitle = tr("platforms.visible_count", platforms.size - hidden.size, platforms.size),
         ) {
+            if (platforms.isNotEmpty()) {
+                OutlinedTextField(
+                    value = platformQuery,
+                    onValueChange = { platformQuery = it },
+                    placeholder = {
+                        Text(
+                            tr("platforms.search_placeholder"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                    trailingIcon = if (platformQuery.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { platformQuery = "" },
+                                modifier = Modifier.desktopFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            ) {
+                                Icon(
+                                    AppIcons.Close,
+                                    contentDescription = tr("library.clear_search"),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .width(260.dp)
+                        .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             IconButton(onClick = state::refreshCurrentView, enabled = connected) {
                 Icon(AppIcons.Refresh, contentDescription = tr("platforms.refresh"))
             }
@@ -360,22 +403,32 @@ fun PlatformsScreen(state: DesktopAppState) {
                 return@Column
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                val gridState = rememberLazyGridState()
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(260.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    gridItems(platforms, key = { it.id }) { p ->
-                        PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                if (platforms.isNotEmpty() && visiblePlatforms.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            tr("platforms.search_empty", platformQuery),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                } else {
+                    val gridState = rememberLazyGridState()
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(260.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        gridItems(visiblePlatforms, key = { it.id }) { p ->
+                            PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                        }
+                    }
+                    VerticalScrollbar(
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        adapter = rememberScrollbarAdapter(gridState),
+                    )
                 }
-                VerticalScrollbar(
-                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                    adapter = rememberScrollbarAdapter(gridState),
-                )
             }
         }
     }
