@@ -34,8 +34,8 @@ android {
         applicationId = "es.davidadrianrg.atril"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
-        versionName = "0.9.9"
+        versionCode = 91
+        versionName = "0.10.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
