@@ -53,4 +53,7 @@ Sin JUEZ automatizable no se crea. `--assignee dedalo`, `--idempotency-key auto-
 - Techo: ~12 tarjetas cerradas por día; pausa automática si 3 tarjetas
   seguidas fallan/bloquean; pausa manual con el fichero `paused`.
 - El ideador no valida sus propias tarjetas; el ejecutor no se autojuzga.
+- Regla de release: cuando la cola queda vacía y `develop` va por delante de
+  `master`, el ideador crea una tarjeta de release (atlas): bump **minor** de
+  `versionName`, merge a master, release APK + AppImage.
 - Si un trabajo se revierte o falla, queda anotado en `iterations.tsv`.
