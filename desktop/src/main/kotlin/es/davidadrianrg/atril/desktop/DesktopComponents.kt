@@ -47,6 +47,7 @@ fun EmptyState(
     title: String,
     description: String? = null,
     modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Card(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -92,6 +93,10 @@ fun EmptyState(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (action != null) {
+                Spacer(Modifier.height(16.dp))
+                action()
             }
         }
     }

@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +76,7 @@ import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
+import es.davidadrianrg.atril.ui.components.EmptyState
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
@@ -88,7 +91,7 @@ import es.davidadrianrg.atril.ui.viewmodel.ShelfViewModel
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShelfScreen() {
+fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     val context = LocalContext.current
     val container = (context.applicationContext as AtrilApplication).container
     val viewModel: ShelfViewModel = viewModel(
@@ -141,7 +144,13 @@ fun ShelfScreen() {
     // Foco con mando/teclado: un FocusRequester por tarjeta para poder
     // enfocar la primera al entrar y devolver el foco a la que abrió la hoja.
     val focusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val emptyActionRequester = remember { FocusRequester() }
     val initialFocusDone = remember { mutableStateOf(false) }
+    LaunchedEffect(loading, items.isEmpty()) {
+        if (!loading && items.isEmpty()) {
+            requestFocusWhenReady(emptyActionRequester)
+        }
+    }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
     val firstVisibleId = visibleItems.firstOrNull()?.rom?.id
     LaunchedEffect(firstVisibleId) {
@@ -247,11 +256,23 @@ fun ShelfScreen() {
                     modifier = Modifier.fillMaxSize().padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        tr("shelf.empty"),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    EmptyState(
+                        icon = Icons.Outlined.SportsEsports,
+                        title = tr("shelf.empty"),
+                        description = tr("shelf.empty.description"),
+                        action = {
+                            Button(
+                                onClick = onExploreLibrary,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                    focusRequester = emptyActionRequester,
+                                ),
+                            ) {
+                                Text(tr("shelf.empty.action"))
+                            }
+                        },
                     )
                 }
 
