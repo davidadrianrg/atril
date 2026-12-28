@@ -73,6 +73,7 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
+import es.davidadrianrg.atril.domain.model.formatBytesForUi
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
@@ -135,6 +136,7 @@ fun ShelfScreen() {
         platformFilter == null || it.rom.platformSlug == platformFilter
     }
     val visibleItems = TitleSearch.filter(platformFiltered, searchQuery) { it.rom.name }
+    val visibleBytes = visibleItems.sumOf { it.fileSizeBytes }
 
     // Foco con mando/teclado: un FocusRequester por tarjeta para poder
     // enfocar la primera al entrar y devolver el foco a la que abrió la hoja.
@@ -181,6 +183,7 @@ fun ShelfScreen() {
         Column(Modifier.fillMaxSize()) {
             ShelfHeader(
                 count = visibleItems.size,
+                totalBytes = visibleBytes,
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
                 onSearchQueryChange = { searchQuery = it },
@@ -413,6 +416,7 @@ fun ShelfScreen() {
 @Composable
 private fun ShelfHeader(
     count: Int,
+    totalBytes: Long,
     searchExpanded: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
@@ -452,7 +456,10 @@ private fun ShelfHeader(
             }
             if (count > 0) {
                 Text(
-                    tr("shelf.count", count.toString()),
+                    shelfHeaderBadge(
+                        count = count,
+                        sizeText = formatBytesForUi(totalBytes).takeIf { totalBytes > 0L },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
