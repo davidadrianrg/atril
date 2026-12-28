@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,12 +67,13 @@ import es.davidadrianrg.atril.domain.model.DownloadTask
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
+import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
 import es.davidadrianrg.atril.ui.viewmodel.DownloadQueueViewModel
 import es.davidadrianrg.atril.ui.viewmodel.DownloadStorageState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DownloadQueueScreen() {
+fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
     val context = LocalContext.current
     val container = (context.applicationContext as AtrilApplication).container
 
@@ -95,12 +97,18 @@ fun DownloadQueueScreen() {
     val hasCompletedOrFailed = downloads.any { it.isCompleted || it.isFailed }
     val firstTask = downloads.firstOrNull()
     val initialFocusRequester = remember { FocusRequester() }
+    val emptyActionRequester = remember { FocusRequester() }
     val firstCardHasAction = firstTask?.let { it.isRunning || it.isQueued || it.isFailed } == true
     InitialFocusEffect(
         initialFocusRequester,
         key = firstTask?.workId,
         enabled = firstTask != null,
     )
+    LaunchedEffect(downloads.isEmpty()) {
+        if (downloads.isEmpty()) {
+            requestFocusWhenReady(emptyActionRequester)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -176,9 +184,13 @@ fun DownloadQueueScreen() {
             )
 
             if (downloads.isEmpty()) {
-                EmptyDownloads(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f))
+                EmptyDownloads(
+                    onExploreLibrary = onExploreLibrary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    focusRequester = emptyActionRequester,
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -271,12 +283,29 @@ private fun DownloadStorageCard(
 }
 
 @Composable
-private fun EmptyDownloads(modifier: Modifier = Modifier) {
+private fun EmptyDownloads(
+    onExploreLibrary: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         es.davidadrianrg.atril.ui.components.EmptyState(
             icon = Icons.Outlined.CloudDownload,
             title = tr("downloads.empty.title"),
             description = tr("android.downloads.empty_description"),
+            action = {
+                Button(
+                    onClick = onExploreLibrary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.atrilFocusVisual(
+                        shape = RoundedCornerShape(50),
+                        scale = 1.05f,
+                        focusRequester = focusRequester,
+                    ),
+                ) {
+                    Text(tr("downloads.empty.action"))
+                }
+            },
         )
     }
 }

@@ -1044,6 +1044,18 @@ fun DownloadsScreen(state: DesktopAppState) {
                 icon = AppIcons.Download,
                 title = tr("downloads.empty.title"),
                 description = tr("downloads.empty.description"),
+                action = {
+                    Button(
+                        onClick = { state.navigate(Section.LIBRARY) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.desktopFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
+                    ) {
+                        Text(tr("downloads.empty.action"))
+                    }
+                },
             )
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
