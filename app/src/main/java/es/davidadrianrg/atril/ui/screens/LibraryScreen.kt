@@ -146,6 +146,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
 import es.davidadrianrg.atril.core.ui.DetailFormat
 import es.davidadrianrg.atril.domain.model.DownloadStatus
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
@@ -201,6 +202,24 @@ fun LibraryScreen() {
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val selectedPlatformId by viewModel.selectedPlatformId.collectAsState()
+    val lastPlatformId by container.settingsRepository.lastPlatformId.collectAsState(initial = null)
+
+    // Restaura la última plataforma elegida (si sigue siendo visible) una sola
+    // vez al entrar; sin valor válido se mantiene el flujo de siempre.
+    var restoreAttempted by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.isConfigured, platforms, lastPlatformId, selectedPlatformId) {
+        if (restoreAttempted) return@LaunchedEffect
+        if (!settings.isConfigured || platforms.isEmpty()) return@LaunchedEffect
+        if (selectedPlatformId != null) {
+            restoreAttempted = true
+            return@LaunchedEffect
+        }
+        val restoredId = LibraryPlatformRestore.resolve(lastPlatformId, platforms.map { it.id })
+        if (restoredId != null) {
+            restoreAttempted = true
+            viewModel.selectPlatform(restoredId, settings.serverUrl, settings.apiKey)
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(RomFilter.ALL) }
@@ -660,6 +679,7 @@ fun LibraryScreen() {
                                 ),
                                 onClick = {
                                     searchQuery = ""
+                                    scope.launch { container.settingsRepository.setLastPlatformId(platform.id) }
                                     viewModel.selectPlatform(platform.id, settings.serverUrl, settings.apiKey)
                                     platformMenuExpanded = false
                                     pendingGridFocus = true

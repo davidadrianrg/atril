@@ -31,6 +31,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     suspend fun setBackupKept(keep: Int) = dataStore.setBackupKept(keep)
     suspend fun setRetroArchBasePath(path: String) = dataStore.setRetroArchBasePath(path)
     suspend fun setLanguage(tag: String) = dataStore.setLanguage(tag)
+    suspend fun setLastPlatformId(id: Int) = dataStore.setLastPlatformId(id)
     suspend fun setSaveSyncEnabled(enabled: Boolean) = dataStore.setSaveSyncEnabled(enabled)
     suspend fun setSaveSyncWatchEnabled(enabled: Boolean) = dataStore.setSaveSyncWatchEnabled(enabled)
 
@@ -40,6 +41,7 @@ class SettingsRepository(private val dataStore: SettingsDataStore) {
     val saveSyncIntervalMinutes: Flow<Int> = dataStore.saveSyncIntervalMinutes
     val saveSyncWatchEnabled: Flow<Boolean> = dataStore.saveSyncWatchEnabled
     val lastSyncTimestamp: Flow<Long> = dataStore.lastSyncTimestamp
+    val lastPlatformId: Flow<Int?> = dataStore.lastPlatformId
     val lastSyncSummary: Flow<String> = dataStore.lastSyncSummary
     val lastSyncConflictsJson: Flow<String> = dataStore.lastSyncConflictsJson
     val lastSyncFailedJson: Flow<String> = dataStore.lastSyncFailedJson

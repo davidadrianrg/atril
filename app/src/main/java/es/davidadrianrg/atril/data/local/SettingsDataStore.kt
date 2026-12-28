@@ -63,6 +63,8 @@ class SettingsDataStore(private val context: Context) {
         val CLIENT_DEVICE_ID = stringPreferencesKey("client_device_id")
         val ESDE_DATA_DIR = stringPreferencesKey("esde_data_dir")
         val LANGUAGE = stringPreferencesKey("language")
+        /** Última plataforma elegida en la pestaña Biblioteca. */
+        val LAST_PLATFORM_ID = intPreferencesKey("last_platform_id")
 
         // Funciones opcionales (opt-in: ausencia = desactivado)
         val ESDE_EXPORT_ENABLED = booleanPreferencesKey("esde_export_enabled")
@@ -165,6 +167,10 @@ class SettingsDataStore(private val context: Context) {
     }
     val lastSyncTimestamp: Flow<Long> = context.dataStore.data.map {
         it[LAST_SYNC_TIMESTAMP] ?: 0L
+    }
+    /** Última plataforma de Biblioteca; null si no hay valor válido (> 0). */
+    val lastPlatformId: Flow<Int?> = context.dataStore.data.map { prefs ->
+        prefs[LAST_PLATFORM_ID]?.takeIf { it > 0 }
     }
     val lastSyncSummary: Flow<String> = context.dataStore.data.map {
         it[LAST_SYNC_SUMMARY] ?: ""
@@ -311,6 +317,12 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLanguage(tag: String) {
         context.dataStore.edit { it[LANGUAGE] = tag }
+    }
+
+    /** Guarda la última plataforma elegida en Biblioteca (solo ids positivos). */
+    suspend fun setLastPlatformId(id: Int) {
+        if (id <= 0) return
+        context.dataStore.edit { it[LAST_PLATFORM_ID] = id }
     }
 
     fun getLanguageBlocking(): String = runBlocking {
