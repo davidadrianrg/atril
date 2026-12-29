@@ -74,6 +74,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,12 +97,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.ShelfSort
+import es.davidadrianrg.atril.core.library.ShelfSorter
+import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.core.library.TitleSearch
+import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
 import es.davidadrianrg.atril.core.storage.StorageSummary
@@ -293,6 +300,10 @@ fun PlatformsScreen(state: DesktopAppState) {
     val loading by state.loadingPlatforms.collectAsState()
     val connected by state.connected.collectAsState()
     val stats by state.localStats.collectAsState()
+    var platformQuery by remember { mutableStateOf("") }
+    val visiblePlatforms = remember(platforms, platformQuery) {
+        PlatformSearch.filter(platforms, platformQuery, { it.name }, { it.slug })
+    }
 
     LaunchedEffect(connected) {
         if (connected) state.refreshLocalStats()
@@ -303,6 +314,44 @@ fun PlatformsScreen(state: DesktopAppState) {
             tr("nav.platforms"),
             subtitle = tr("platforms.visible_count", platforms.size - hidden.size, platforms.size),
         ) {
+            if (platforms.isNotEmpty()) {
+                OutlinedTextField(
+                    value = platformQuery,
+                    onValueChange = { platformQuery = it },
+                    placeholder = {
+                        Text(
+                            tr("platforms.search_placeholder"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
+                    trailingIcon = if (platformQuery.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { platformQuery = "" },
+                                modifier = Modifier.desktopFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            ) {
+                                Icon(
+                                    AppIcons.Close,
+                                    contentDescription = tr("library.clear_search"),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .width(260.dp)
+                        .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             IconButton(onClick = state::refreshCurrentView, enabled = connected) {
                 Icon(AppIcons.Refresh, contentDescription = tr("platforms.refresh"))
             }
@@ -360,22 +409,32 @@ fun PlatformsScreen(state: DesktopAppState) {
                 return@Column
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                val gridState = rememberLazyGridState()
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(260.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    gridItems(platforms, key = { it.id }) { p ->
-                        PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                if (platforms.isNotEmpty() && visiblePlatforms.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            tr("platforms.search_empty", platformQuery),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                } else {
+                    val gridState = rememberLazyGridState()
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(260.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        gridItems(visiblePlatforms, key = { it.id }) { p ->
+                            PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                        }
+                    }
+                    VerticalScrollbar(
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        adapter = rememberScrollbarAdapter(gridState),
+                    )
                 }
-                VerticalScrollbar(
-                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                    adapter = rememberScrollbarAdapter(gridState),
-                )
             }
         }
     }
@@ -558,6 +617,9 @@ fun LibraryScreen(state: DesktopAppState) {
 
     var showBatchDialog by remember { mutableStateOf(false) }
     var showUploadGame by remember { mutableStateOf(false) }
+    var batchEstimate by remember { mutableStateOf<BatchDownloadEstimate?>(null) }
+    var batchFreeBytes by remember { mutableStateOf<Long?>(null) }
+    val batchScope = rememberCoroutineScope()
     val missingCount = remember(roms, version) { state.missingGames().size }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -643,7 +705,25 @@ fun LibraryScreen(state: DesktopAppState) {
             }
             if (missingCount > 0) {
                 Spacer(Modifier.width(6.dp))
-                FilledTonalButton(onClick = { showBatchDialog = true }) {
+                FilledTonalButton(onClick = {
+                    // La suma de tamaños y el espacio libre se leen en IO; el
+                    // diálogo se abre ya con la estimación lista.
+                    batchScope.launch {
+                        val (estimate, free) = withContext(Dispatchers.IO) {
+                            val root = File(state.config.romsRoot)
+                            val freeBytes = if (root.exists()) {
+                                runCatching { root.usableSpace }.getOrNull()
+                            } else {
+                                null
+                            }
+                            val sizes = missingDownloadSizes(state.missingGames())
+                            estimateBatchDownload(sizes, freeBytes) to freeBytes
+                        }
+                        batchEstimate = estimate
+                        batchFreeBytes = free
+                        showBatchDialog = true
+                    }
+                }) {
                     Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(tr("library.download_missing", missingCount))
@@ -823,20 +903,49 @@ fun LibraryScreen(state: DesktopAppState) {
     }
 
     if (showBatchDialog) {
+        val estimate = batchEstimate ?: estimateBatchDownload(emptyList(), null)
         AlertDialog(
             onDismissRequest = { showBatchDialog = false },
             icon = { Icon(AppIcons.DownloadDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(tr("library.batch.title", missingCount)) },
             text = {
-                Text(
-                    tr("library.batch.message"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr("library.batch.message"))
+                    Text(
+                        tr(
+                            "library.batch.total",
+                            if (estimate.totalBytes > 0L) {
+                                formatStorageBytes(estimate.totalBytes)
+                            } else {
+                                tr("library.batch.unknown_size")
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    batchFreeBytes?.let { free ->
+                        Text(
+                            tr("library.batch.free", formatStorageBytes(free)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (estimate.fits == false) {
+                        Text(
+                            tr("library.batch.not_enough_space"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    state.enqueueMissing()
-                    showBatchDialog = false
-                }) { Text(tr("common.download")) }
+                TextButton(
+                    enabled = estimate.fits != false,
+                    onClick = {
+                        state.enqueueMissing()
+                        showBatchDialog = false
+                    },
+                ) { Text(tr("common.download")) }
             },
             dismissButton = {
                 TextButton(onClick = { showBatchDialog = false }) { Text(tr("common.cancel")) }
@@ -1044,6 +1153,18 @@ fun DownloadsScreen(state: DesktopAppState) {
                 icon = AppIcons.Download,
                 title = tr("downloads.empty.title"),
                 description = tr("downloads.empty.description"),
+                action = {
+                    Button(
+                        onClick = { state.navigate(Section.LIBRARY) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.desktopFocusVisual(
+                            shape = RoundedCornerShape(50),
+                            scale = 1.05f,
+                        ),
+                    ) {
+                        Text(tr("downloads.empty.action"))
+                    }
+                },
             )
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2006,6 +2127,7 @@ fun ShelfScreen(state: DesktopAppState) {
     val selectedGame by state.selectedGame.collectAsState()
     var detailDto by remember { mutableStateOf<RomDto?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var shelfSort by remember { mutableStateOf(ShelfSort.NAME_ASC) }
     var searchQuery by remember { mutableStateOf("") }
     val ratioCache = remember { mutableStateMapOf<String, Float>() }
 
@@ -2047,9 +2169,14 @@ fun ShelfScreen(state: DesktopAppState) {
         }
     }
     val visibleItems = TitleSearch.filter(
-        items.filter { (entry, dto) ->
-            platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
-        },
+        ShelfSorter.sort(
+            items.filter { (entry, dto) ->
+                platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
+            },
+            shelfSort,
+            { it.second.name },
+            { it.second.fileSizeBytes },
+        ),
         searchQuery,
     ) { it.second.name }
 
@@ -2121,10 +2248,39 @@ fun ShelfScreen(state: DesktopAppState) {
                                 .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
                         )
                         Spacer(Modifier.width(10.dp))
+                        var sortMenu by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { sortMenu = true }) {
+                                Text(tr("library.sort_by", tr(shelfSort.labelKey)) + " ▾")
+                            }
+                            DropdownMenu(
+                                expanded = sortMenu,
+                                onDismissRequest = { sortMenu = false },
+                            ) {
+                                ShelfSort.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (option == shelfSort) "● ${tr(option.labelKey)}"
+                                                else "  ${tr(option.labelKey)}",
+                                            )
+                                        },
+                                        onClick = {
+                                            shelfSort = option
+                                            sortMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
+                    val visibleBytes = visibleItems.sumOf { it.second.fileSizeBytes }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
                         Text(
-                            tr("shelf.count", visibleItems.size.toString()),
+                            shelfHeaderBadge(
+                                visibleItems.size,
+                                if (visibleBytes > 0L) formatStorageBytes(visibleBytes) else null,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier

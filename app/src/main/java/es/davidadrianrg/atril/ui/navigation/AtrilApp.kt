@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +84,11 @@ fun AtrilApp() {
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val navItems = visibleNavItems(saveSyncEnabled)
 
+    // Badge de la pestaña Descargas: nº de descargas activas (en curso o en cola).
+    val downloads by container.downloadManager.observeDownloads()
+        .collectAsState(initial = emptyList())
+    val activeDownloads = activeDownloadCount(downloads)
+
     // Si el usuario desactiva el sync mientras está en esa pestaña, lo
     // devolvemos a la Estantería (pantalla inicial) para no dejar un
     // destino inalcanzable.
@@ -121,7 +128,9 @@ fun AtrilApp() {
     // que consumía la bottom bar: todo el alto de pantalla para el contenido.
     if (windowInfo.isLandscape && !needsOnboarding) {
         Row(modifier = appModifier) {
-            AppNavRail(currentDestination, navItems) { route -> navigateTo(route, navController) }
+            AppNavRail(currentDestination, navItems, activeDownloads) { route ->
+                navigateTo(route, navController)
+            }
             AppNavHost(
                 navController = navController,
                 needsOnboarding = needsOnboarding,
@@ -135,7 +144,9 @@ fun AtrilApp() {
             modifier = appModifier,
             bottomBar = {
                 if (!needsOnboarding) {
-                    AppBottomBar(currentDestination, navItems) { route -> navigateTo(route, navController) }
+                    AppBottomBar(currentDestination, navItems, activeDownloads) { route ->
+                        navigateTo(route, navController)
+                    }
                 }
             },
         ) { innerPadding ->
@@ -154,6 +165,7 @@ fun AtrilApp() {
 private fun AppNavRail(
     currentDestination: NavDestination?,
     navItems: List<Screen>,
+    activeDownloads: Int,
     onNavigate: (String) -> Unit,
 ) {
     NavigationRail(
@@ -189,12 +201,7 @@ private fun AppNavRail(
                     scale = 1.03f,
                     tintAlpha = 0.10f,
                 ),
-                icon = {
-                    Icon(
-                        imageVector = if (selected) screen.selectedIcon else screen.icon,
-                        contentDescription = screen.title,
-                    )
-                },
+                icon = { NavTabIcon(screen, selected, activeDownloads) },
                 label = { Text(screen.title) },
                 alwaysShowLabel = true,
                 colors = NavigationRailItemDefaults.colors(
@@ -213,6 +220,7 @@ private fun AppNavRail(
 private fun AppBottomBar(
     currentDestination: NavDestination?,
     navItems: List<Screen>,
+    activeDownloads: Int,
     onNavigate: (String) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -233,12 +241,7 @@ private fun AppBottomBar(
                         scale = 1.04f,
                         tintAlpha = 0.10f,
                     ),
-                    icon = {
-                        Icon(
-                            imageVector = if (selected) screen.selectedIcon else screen.icon,
-                            contentDescription = screen.title,
-                        )
-                    },
+                    icon = { NavTabIcon(screen, selected, activeDownloads) },
                     label = {
                         Text(
                             text = screen.title,
@@ -257,6 +260,40 @@ private fun AppBottomBar(
                 )
             }
         }
+    }
+}
+
+/**
+ * Icono de una pestaña. La pestaña Descargas muestra un badge con el nº de
+ * descargas activas (sólo si hay alguna) y una descripción accesible ampliada.
+ */
+@Composable
+private fun NavTabIcon(
+    screen: Screen,
+    selected: Boolean,
+    activeDownloads: Int,
+) {
+    val icon: @Composable () -> Unit = {
+        Icon(
+            imageVector = if (selected) screen.selectedIcon else screen.icon,
+            contentDescription = if (screen == Screen.Downloads) {
+                downloadsTabDescription(activeDownloads)
+            } else {
+                screen.title
+            },
+        )
+    }
+    val badgeText = if (screen == Screen.Downloads) downloadBadgeText(activeDownloads) else null
+    if (badgeText != null) {
+        BadgedBox(
+            badge = {
+                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                    Text(badgeText)
+                }
+            },
+        ) { icon() }
+    } else {
+        icon()
     }
 }
 
@@ -280,7 +317,9 @@ private fun AppNavHost(
             ShelfScreen(onExploreLibrary = { navigateTo(Screen.Library.route, navController) })
         }
         composable(Screen.Platforms.route) { PlatformsScreen() }
-        composable(Screen.Downloads.route) { DownloadQueueScreen() }
+        composable(Screen.Downloads.route) {
+            DownloadQueueScreen(onExploreLibrary = { navigateTo(Screen.Library.route, navController) })
+        }
         composable(Screen.Sync.route) { SyncScreen() }
         composable(Screen.Config.route) { ConfigScreen() }
     }
