@@ -2176,6 +2176,7 @@ fun ShelfScreen(state: DesktopAppState) {
             shelfSort,
             { it.second.name },
             { it.second.fileSizeBytes },
+            { it.first.downloadedAt },
         ),
         searchQuery,
     ) { it.second.name }

@@ -43,6 +43,7 @@ data class ShelfItem(
     val platformSavesPath: String,
     val isManualDownloaded: Boolean,
     val fileSizeBytes: Long,
+    val downloadedAt: Long,
 )
 
 /**
@@ -190,6 +191,9 @@ class ShelfViewModel(
                             fileSizeBytes = downloaded
                                 .filter { it.romId in entry.allRomIds }
                                 .sumOf { it.fileSizeBytes },
+                            downloadedAt = downloaded
+                                .filter { it.romId in entry.allRomIds }
+                                .maxOfOrNull { it.downloadedAt } ?: 0L,
                         )
                     }
 

@@ -5,10 +5,10 @@ import org.junit.Test
 
 class ShelfSortTest {
 
-    private data class Game(val name: String, val size: Long)
+    private data class Game(val name: String, val size: Long, val time: Long = 0L)
 
     private fun sort(items: List<Game>, sort: ShelfSort) =
-        ShelfSorter.sort(items, sort, { it.name }, { it.size })
+        ShelfSorter.sort(items, sort, { it.name }, { it.size }, { it.time })
 
     @Test
     fun `name asc ignores accents and case`() {
@@ -68,12 +68,67 @@ class ShelfSortTest {
         val empty = emptyList<Game>()
         assertEquals(empty, sort(empty, ShelfSort.NAME_ASC))
         assertEquals(empty, sort(empty, ShelfSort.SIZE_DESC))
+        assertEquals(empty, sort(empty, ShelfSort.RECENT_DESC))
     }
 
     @Test
     fun `single item list is unchanged`() {
-        val single = listOf(Game("Único", 42))
+        val single = listOf(Game("Único", 42, time = 1_000L))
         assertEquals(single, sort(single, ShelfSort.NAME_ASC))
         assertEquals(single, sort(single, ShelfSort.SIZE_DESC))
+        assertEquals(single, sort(single, ShelfSort.RECENT_DESC))
+    }
+
+    @Test
+    fun `recent desc orders newest first`() {
+        val games = listOf(
+            Game("Antiguo", 100, time = 1_000L),
+            Game("Recién", 100, time = 3_000L),
+            Game("Medio", 100, time = 2_000L),
+        )
+        assertEquals(
+            listOf("Recién", "Medio", "Antiguo"),
+            sort(games, ShelfSort.RECENT_DESC).map { it.name },
+        )
+    }
+
+    @Test
+    fun `recent ties break by normalized name`() {
+        val games = listOf(
+            Game("Zelda", 100, time = 5_000L),
+            Game("álbum", 100, time = 5_000L),
+            Game("Mario", 100, time = 5_000L),
+        )
+        assertEquals(
+            listOf("álbum", "Mario", "Zelda"),
+            sort(games, ShelfSort.RECENT_DESC).map { it.name },
+        )
+    }
+
+    @Test
+    fun `recent puts unknown time zero at the end`() {
+        val games = listOf(
+            Game("SinFecha", 900, time = 0L),
+            Game("Viejo", 900, time = 1_000L),
+            Game("Nuevo", 900, time = 2_000L),
+            Game("OtraSinFecha", 900, time = 0L),
+        )
+        assertEquals(
+            listOf("Nuevo", "Viejo", "OtraSinFecha", "SinFecha"),
+            sort(games, ShelfSort.RECENT_DESC).map { it.name },
+        )
+    }
+
+    @Test
+    fun `recent keeps input order when time and name tie`() {
+        val games = listOf(
+            Game("Mario", 100, time = 5_000L),
+            Game("mario", 100, time = 5_000L),
+            Game("MARIO", 100, time = 5_000L),
+        )
+        assertEquals(
+            listOf("Mario", "mario", "MARIO"),
+            sort(games, ShelfSort.RECENT_DESC).map { it.name },
+        )
     }
 }
