@@ -280,7 +280,9 @@ private fun AppNavHost(
             ShelfScreen(onExploreLibrary = { navigateTo(Screen.Library.route, navController) })
         }
         composable(Screen.Platforms.route) { PlatformsScreen() }
-        composable(Screen.Downloads.route) { DownloadQueueScreen() }
+        composable(Screen.Downloads.route) {
+            DownloadQueueScreen(onExploreLibrary = { navigateTo(Screen.Library.route, navController) })
+        }
         composable(Screen.Sync.route) { SyncScreen() }
         composable(Screen.Config.route) { ConfigScreen() }
     }
