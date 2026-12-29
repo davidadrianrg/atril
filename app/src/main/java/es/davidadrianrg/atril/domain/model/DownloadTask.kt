@@ -1,5 +1,7 @@
 package es.davidadrianrg.atril.domain.model
 
+import es.davidadrianrg.atril.core.download.formatEtaFor
+
 /**
  * Represents a download task in the WorkManager queue.
  */
@@ -32,7 +34,7 @@ data class DownloadTask(
     val isQueued: Boolean
         get() = !isRunning && !isCompleted && !isFailed
 
-    /** Texto listo para UI: "1.2 GB / 4.7 GB · 3.1 MB/s". Vacío si sin datos. */
+    /** Texto listo para UI: "1.2 GB / 4.7 GB · 3.1 MB/s · ~4 min restantes". Vacío si sin datos. */
     val byteDetail: String
         get() = buildString {
             if (totalBytes > 0L) {
@@ -43,6 +45,12 @@ data class DownloadTask(
                     append(" · ")
                     append(formatBytesForUi(speedBps))
                     append("/s")
+                    if (isRunning) {
+                        formatEtaFor(downloadedBytes, totalBytes, speedBps)?.let {
+                            append(" · ")
+                            append(it)
+                        }
+                    }
                 }
             }
         }

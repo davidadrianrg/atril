@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
+import es.davidadrianrg.atril.core.download.formatEtaFor
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
@@ -1269,7 +1270,8 @@ private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
                     Row {
                         Text(
                             "${formatBytes(t.bytesRead)} / ${formatBytes(t.totalBytes)}" +
-                                if (t.speedBps > 0) " · ${formatSpeed(t.speedBps)}" else "",
+                                (if (t.speedBps > 0) " · ${formatSpeed(t.speedBps)}" else "") +
+                                formatEtaFor(t.bytesRead, t.totalBytes, t.speedBps)?.let { " · $it" }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
