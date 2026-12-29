@@ -81,6 +81,10 @@ data class GameCard(
     val downloaded: Boolean,
 )
 
+/** Tamaños de las ROMs que encolaría «Descargar faltantes» (todos los discos). */
+internal fun missingDownloadSizes(cards: List<GameCard>): List<Long> =
+    cards.flatMap { it.groupRoms }.map { it.fileSizeBytes }
+
 /** Última sincronización de saves (persistida entre arranques). */
 data class LastSyncInfo(val at: Long, val summary: String) {
     val exists: Boolean get() = at > 0L
