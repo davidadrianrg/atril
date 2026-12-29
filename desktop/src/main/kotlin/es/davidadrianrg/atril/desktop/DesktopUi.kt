@@ -101,6 +101,8 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.ShelfSort
+import es.davidadrianrg.atril.core.library.ShelfSorter
 import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
@@ -2072,6 +2074,7 @@ fun ShelfScreen(state: DesktopAppState) {
     val selectedGame by state.selectedGame.collectAsState()
     var detailDto by remember { mutableStateOf<RomDto?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var shelfSort by remember { mutableStateOf(ShelfSort.NAME_ASC) }
     var searchQuery by remember { mutableStateOf("") }
     val ratioCache = remember { mutableStateMapOf<String, Float>() }
 
@@ -2113,9 +2116,14 @@ fun ShelfScreen(state: DesktopAppState) {
         }
     }
     val visibleItems = TitleSearch.filter(
-        items.filter { (entry, dto) ->
-            platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
-        },
+        ShelfSorter.sort(
+            items.filter { (entry, dto) ->
+                platformFilter == null || (dto.platformSlug ?: entry.platformSlug) == platformFilter
+            },
+            shelfSort,
+            { it.second.name },
+            { it.second.fileSizeBytes },
+        ),
         searchQuery,
     ) { it.second.name }
 
@@ -2187,6 +2195,31 @@ fun ShelfScreen(state: DesktopAppState) {
                                 .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
                         )
                         Spacer(Modifier.width(10.dp))
+                        var sortMenu by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { sortMenu = true }) {
+                                Text(tr("library.sort_by", tr(shelfSort.labelKey)) + " ▾")
+                            }
+                            DropdownMenu(
+                                expanded = sortMenu,
+                                onDismissRequest = { sortMenu = false },
+                            ) {
+                                ShelfSort.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (option == shelfSort) "● ${tr(option.labelKey)}"
+                                                else "  ${tr(option.labelKey)}",
+                                            )
+                                        },
+                                        onClick = {
+                                            shelfSort = option
+                                            sortMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                     val visibleBytes = visibleItems.sumOf { it.second.fileSizeBytes }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
