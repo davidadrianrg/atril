@@ -74,6 +74,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +97,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
@@ -612,6 +615,9 @@ fun LibraryScreen(state: DesktopAppState) {
 
     var showBatchDialog by remember { mutableStateOf(false) }
     var showUploadGame by remember { mutableStateOf(false) }
+    var batchEstimate by remember { mutableStateOf<BatchDownloadEstimate?>(null) }
+    var batchFreeBytes by remember { mutableStateOf<Long?>(null) }
+    val batchScope = rememberCoroutineScope()
     val missingCount = remember(roms, version) { state.missingGames().size }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -697,7 +703,25 @@ fun LibraryScreen(state: DesktopAppState) {
             }
             if (missingCount > 0) {
                 Spacer(Modifier.width(6.dp))
-                FilledTonalButton(onClick = { showBatchDialog = true }) {
+                FilledTonalButton(onClick = {
+                    // La suma de tamaños y el espacio libre se leen en IO; el
+                    // diálogo se abre ya con la estimación lista.
+                    batchScope.launch {
+                        val (estimate, free) = withContext(Dispatchers.IO) {
+                            val root = File(state.config.romsRoot)
+                            val freeBytes = if (root.exists()) {
+                                runCatching { root.usableSpace }.getOrNull()
+                            } else {
+                                null
+                            }
+                            val sizes = missingDownloadSizes(state.missingGames())
+                            estimateBatchDownload(sizes, freeBytes) to freeBytes
+                        }
+                        batchEstimate = estimate
+                        batchFreeBytes = free
+                        showBatchDialog = true
+                    }
+                }) {
                     Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(tr("library.download_missing", missingCount))
@@ -877,20 +901,49 @@ fun LibraryScreen(state: DesktopAppState) {
     }
 
     if (showBatchDialog) {
+        val estimate = batchEstimate ?: estimateBatchDownload(emptyList(), null)
         AlertDialog(
             onDismissRequest = { showBatchDialog = false },
             icon = { Icon(AppIcons.DownloadDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(tr("library.batch.title", missingCount)) },
             text = {
-                Text(
-                    tr("library.batch.message"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr("library.batch.message"))
+                    Text(
+                        tr(
+                            "library.batch.total",
+                            if (estimate.totalBytes > 0L) {
+                                formatStorageBytes(estimate.totalBytes)
+                            } else {
+                                tr("library.batch.unknown_size")
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    batchFreeBytes?.let { free ->
+                        Text(
+                            tr("library.batch.free", formatStorageBytes(free)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (estimate.fits == false) {
+                        Text(
+                            tr("library.batch.not_enough_space"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    state.enqueueMissing()
-                    showBatchDialog = false
-                }) { Text(tr("common.download")) }
+                TextButton(
+                    enabled = estimate.fits != false,
+                    onClick = {
+                        state.enqueueMissing()
+                        showBatchDialog = false
+                    },
+                ) { Text(tr("common.download")) }
             },
             dismissButton = {
                 TextButton(onClick = { showBatchDialog = false }) { Text(tr("common.cancel")) }
