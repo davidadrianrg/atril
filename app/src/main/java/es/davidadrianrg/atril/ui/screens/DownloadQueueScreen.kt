@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidadrianrg.atril.AtrilApplication
+import es.davidadrianrg.atril.core.download.DownloadFilter
+import es.davidadrianrg.atril.core.download.filterDownloads
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.domain.model.DownloadTask
@@ -93,9 +98,18 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
     val storage by viewModel.storage.collectAsState()
     val compact = es.davidadrianrg.atril.ui.components.rememberWindowInfo().isCompact
 
+    var downloadFilter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+    val filteredDownloads = filterDownloads(
+        downloads,
+        downloadFilter,
+        active = { it.isRunning || it.isQueued },
+        failed = { it.isFailed },
+        completed = { it.isCompleted },
+    )
+
     val activeCount = downloads.count { it.isRunning || (!it.isCompleted && !it.isFailed) }
     val hasCompletedOrFailed = downloads.any { it.isCompleted || it.isFailed }
-    val firstTask = downloads.firstOrNull()
+    val firstTask = filteredDownloads.firstOrNull()
     val initialFocusRequester = remember { FocusRequester() }
     val emptyActionRequester = remember { FocusRequester() }
     val firstCardHasAction = firstTask?.let { it.isRunning || it.isQueued || it.isFailed } == true
@@ -183,6 +197,14 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
 
+            if (downloads.isNotEmpty()) {
+                DownloadFilterRow(
+                    selected = downloadFilter,
+                    onSelect = { downloadFilter = it },
+                    compact = compact,
+                )
+            }
+
             if (downloads.isEmpty()) {
                 EmptyDownloads(
                     onExploreLibrary = onExploreLibrary,
@@ -191,6 +213,20 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
                         .weight(1f),
                     focusRequester = emptyActionRequester,
                 )
+            } else if (filteredDownloads.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("downloads.filter.empty"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -200,7 +236,7 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
-                    items(downloads, key = { it.workId }) { task ->
+                    items(filteredDownloads, key = { it.workId }) { task ->
                         DownloadCard(
                             task = task,
                             focusRequester = if (task.workId == firstTask?.workId) initialFocusRequester else null,
@@ -210,6 +246,69 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Fila de chips para filtrar la cola por estado. */
+@Composable
+private fun DownloadFilterRow(
+    selected: DownloadFilter,
+    onSelect: (DownloadFilter) -> Unit,
+    compact: Boolean,
+) {
+    val labelStyle = if (compact) MaterialTheme.typography.labelSmall
+        else MaterialTheme.typography.labelMedium
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            FilterChip(
+                selected = selected == DownloadFilter.ALL,
+                onClick = { onSelect(DownloadFilter.ALL) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+                label = { Text(tr("downloads.filter.all"), style = labelStyle) },
+            )
+        }
+        item {
+            FilterChip(
+                selected = selected == DownloadFilter.ACTIVE,
+                onClick = { onSelect(DownloadFilter.ACTIVE) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+                label = { Text(tr("downloads.filter.active"), style = labelStyle) },
+            )
+        }
+        item {
+            FilterChip(
+                selected = selected == DownloadFilter.FAILED,
+                onClick = { onSelect(DownloadFilter.FAILED) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+                label = { Text(tr("downloads.filter.failed"), style = labelStyle) },
+            )
+        }
+        item {
+            FilterChip(
+                selected = selected == DownloadFilter.COMPLETED,
+                onClick = { onSelect(DownloadFilter.COMPLETED) },
+                modifier = Modifier.atrilFocusVisual(
+                    shape = RoundedCornerShape(50),
+                    scale = 1.05f,
+                ),
+                label = { Text(tr("downloads.filter.completed"), style = labelStyle) },
+            )
         }
     }
 }
