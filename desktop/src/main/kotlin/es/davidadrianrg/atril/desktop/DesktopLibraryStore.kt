@@ -19,6 +19,7 @@ class DesktopLibraryStore(
             localPath = entry.localPath ?: "",
             savesPathOverride = entry.savesPathOverride,
             excludedFromSync = entry.excludedFromSync,
+            downloadedAt = entry.downloadedAt,
         )
     }
 

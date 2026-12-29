@@ -2,16 +2,20 @@ package es.davidadrianrg.atril.download
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import es.davidadrianrg.atril.MainActivity
 import es.davidadrianrg.atril.data.local.AtrilDatabase
 import es.davidadrianrg.atril.data.local.SettingsDataStore
 import es.davidadrianrg.atril.data.local.entity.DownloadedRomEntity
@@ -23,6 +27,7 @@ import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.download.extractZipStreamToDir
 import es.davidadrianrg.atril.core.download.streamBodyToDisk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -57,7 +62,16 @@ class DownloadWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result {
+        val result = performWork()
+        // Aviso de resultado (completada / fallida) al usuario, igual que en
+        // escritorio. Retry lo filtra notifyDownloadResult; si el trabajo fue
+        // cancelado (p. ej. el usuario canceló la descarga) no se avisa.
+        if (coroutineContext.isActive) notifyDownloadResult(result)
+        return result
+    }
+
+    private suspend fun performWork(): Result = withContext(Dispatchers.IO) {
         val romId = inputData.getInt(KEY_ROM_ID, -1)
         val romName = inputData.getString(KEY_ROM_NAME) ?: return@withContext Result.failure()
         val fileName = inputData.getString(KEY_FILE_NAME) ?: return@withContext Result.failure()
@@ -549,6 +563,76 @@ class DownloadWorker(
     }
 
     /**
+     * Notifica el resultado final de la descarga (solo [Result.Success] o
+     * [Result.Failure]; nunca [Result.retry]). Un fallo al notificar jamás
+     * debe tumbar la descarga, así que todo va dentro de [runCatching].
+     */
+    private fun notifyDownloadResult(result: Result) {
+        val success = result is Result.Success
+        if (!success && result !is Result.Failure) return
+
+        val output = result.outputData
+        val romId = output.getInt(KEY_ROM_ID, inputData.getInt(KEY_ROM_ID, -1))
+        val romName = output.getString(KEY_ROM_NAME)
+            ?: inputData.getString(KEY_ROM_NAME)
+            ?: return
+        val error = output.getString(KEY_ERROR_MESSAGE)
+
+        runCatching {
+            val context = applicationContext
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@runCatching
+            createResultNotificationChannel()
+
+            val notice = downloadResultNotice(success, romName, error)
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val notificationId = RESULT_NOTIFICATION_ID_BASE + romId
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
+                .setContentTitle(notice.title)
+                .setContentText(notice.text)
+                .setSmallIcon(
+                    if (success) {
+                        android.R.drawable.stat_sys_download_done
+                    } else {
+                        android.R.drawable.stat_sys_download
+                    },
+                )
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }.onFailure { e ->
+            Log.w(TAG, "Could not post download result notification for '$romName'", e)
+        }
+    }
+
+    /**
+     * Canal propio para los avisos de resultado (importancia DEFAULT, con
+     * sonido/vibración del sistema), separado del canal silencioso de progreso.
+     */
+    private fun createResultNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                RESULT_CHANNEL_ID,
+                tr("android.notif.download_result_channel.name"),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = tr("android.notif.download_result_channel.description")
+            }
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    /**
      * Ensures the download notification channel exists (safe to call multiple times).
      */
     private fun createNotificationChannel() {
@@ -631,5 +715,11 @@ class DownloadWorker(
 
         /** Base para IDs de notificación por-ROM (base + romId). */
         private const val NOTIFICATION_ID_BASE = 100_000
+
+        /** Canal propio de los avisos de resultado (completada / fallida). */
+        private const val RESULT_CHANNEL_ID = "download_results"
+
+        /** Base de IDs de la notificación de resultado por-ROM (≠ progreso). */
+        private const val RESULT_NOTIFICATION_ID_BASE = 200_000
     }
 }

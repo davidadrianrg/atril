@@ -151,6 +151,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
         shelfSort,
         { it.rom.name },
         { it.fileSizeBytes },
+        { it.downloadedAt },
     )
     val visibleItems = TitleSearch.filter(sortedItems, searchQuery) { it.rom.name }
     val visibleBytes = visibleItems.sumOf { it.fileSizeBytes }

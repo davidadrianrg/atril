@@ -65,6 +65,10 @@ class SettingsDataStore(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("language")
         /** Última plataforma elegida en la pestaña Biblioteca. */
         val LAST_PLATFORM_ID = intPreferencesKey("last_platform_id")
+        /** Último orden (nombre del enum LibrarySort) elegido en Biblioteca. */
+        val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        /** Último filtro (nombre del enum RomFilter) elegido en Biblioteca. */
+        val LIBRARY_FILTER = stringPreferencesKey("library_filter")
 
         // Funciones opcionales (opt-in: ausencia = desactivado)
         val ESDE_EXPORT_ENABLED = booleanPreferencesKey("esde_export_enabled")
@@ -171,6 +175,14 @@ class SettingsDataStore(private val context: Context) {
     /** Última plataforma de Biblioteca; null si no hay valor válido (> 0). */
     val lastPlatformId: Flow<Int?> = context.dataStore.data.map { prefs ->
         prefs[LAST_PLATFORM_ID]?.takeIf { it > 0 }
+    }
+    /** Último orden de Biblioteca; null si no hay valor guardado. */
+    val librarySort: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[LIBRARY_SORT]?.takeIf { it.isNotBlank() }
+    }
+    /** Último filtro de Biblioteca; null si no hay valor guardado. */
+    val libraryFilter: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[LIBRARY_FILTER]?.takeIf { it.isNotBlank() }
     }
     val lastSyncSummary: Flow<String> = context.dataStore.data.map {
         it[LAST_SYNC_SUMMARY] ?: ""
@@ -323,6 +335,18 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setLastPlatformId(id: Int) {
         if (id <= 0) return
         context.dataStore.edit { it[LAST_PLATFORM_ID] = id }
+    }
+
+    /** Guarda el orden elegido en Biblioteca (nombre del enum LibrarySort). */
+    suspend fun setLibrarySort(name: String) {
+        if (name.isBlank()) return
+        context.dataStore.edit { it[LIBRARY_SORT] = name.trim() }
+    }
+
+    /** Guarda el filtro elegido en Biblioteca (nombre del enum RomFilter). */
+    suspend fun setLibraryFilter(name: String) {
+        if (name.isBlank()) return
+        context.dataStore.edit { it[LIBRARY_FILTER] = name.trim() }
     }
 
     fun getLanguageBlocking(): String = runBlocking {

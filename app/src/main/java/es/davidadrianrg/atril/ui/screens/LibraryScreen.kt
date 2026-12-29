@@ -131,6 +131,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -147,6 +148,7 @@ import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
+import es.davidadrianrg.atril.core.library.LibraryPrefsRestore
 import es.davidadrianrg.atril.core.ui.DetailFormat
 import es.davidadrianrg.atril.domain.model.DownloadStatus
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
@@ -224,6 +226,18 @@ fun LibraryScreen() {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(RomFilter.ALL) }
     var platformMenuExpanded by remember { mutableStateOf(false) }
+
+    // Restaura orden y filtro guardados una sola vez al entrar. Sin valor
+    // válido se mantienen los defaults (NAME_ASC / ALL).
+    var prefsRestoreAttempted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (prefsRestoreAttempted) return@LaunchedEffect
+        prefsRestoreAttempted = true
+        val savedSort = runCatching { container.settingsRepository.librarySort.first() }.getOrNull()
+        LibraryPrefsRestore.parse(RomSort.entries.toTypedArray(), savedSort)?.let { viewModel.setSort(it) }
+        val savedFilter = runCatching { container.settingsRepository.libraryFilter.first() }.getOrNull()
+        LibraryPrefsRestore.parse(RomFilter.entries.toTypedArray(), savedFilter)?.let { selectedFilter = it }
+    }
 
     // ── Server-side search with debounce ──────────────────────────────
     LaunchedEffect(selectedPlatformId) {
@@ -760,7 +774,10 @@ fun LibraryScreen() {
                 RomFilter.entries.forEach { filter ->
                     FilterChip(
                         selected = selectedFilter == filter,
-                        onClick = { selectedFilter = filter },
+                        onClick = {
+                            selectedFilter = filter
+                            scope.launch { container.settingsRepository.setLibraryFilter(filter.name) }
+                        },
                         modifier = Modifier.atrilFocusVisual(
                             shape = RoundedCornerShape(50),
                             scale = 1.05f,
@@ -846,7 +863,11 @@ fun LibraryScreen() {
                         RomSort.entries.forEach { s ->
                             DropdownMenuItem(
                                 text = { Text(if (s == sort) "● " + tr(s.labelKey) else tr(s.labelKey)) },
-                                onClick = { viewModel.setSort(s); sortMenu = false },
+                                onClick = {
+                                    viewModel.setSort(s)
+                                    sortMenu = false
+                                    scope.launch { container.settingsRepository.setLibrarySort(s.name) }
+                                },
                             )
                         }
                     }
