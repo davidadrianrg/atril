@@ -18,11 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Storage
@@ -58,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +68,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
@@ -87,6 +91,10 @@ fun PlatformsScreen() {
     )
 
     val platforms by viewModel.platforms.collectAsState()
+    var platformQuery by remember { mutableStateOf("") }
+    val visiblePlatforms = remember(platforms, platformQuery) {
+        PlatformSearch.filter(platforms, platformQuery, { it.name }, { it.slug })
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val libraryStats by viewModel.libraryStats.collectAsState()
@@ -172,45 +180,98 @@ fun PlatformsScreen() {
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Text(
-                            tr("android.platforms.visible_count", platforms.count { it.visible }, platforms.size),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            tr("android.platforms.visible_label"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey) },
-                        enabled = !isLoading,
-                        modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                        Column {
+                            Text(
+                                tr("android.platforms.visible_count", platforms.count { it.visible }, platforms.size),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
-                        } else {
-                            Icon(
-                                Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                            Text(
+                                tr("android.platforms.visible_label"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(tr("platforms.refresh"))
+                        FilledTonalButton(
+                            onClick = { viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey) },
+                            enabled = !isLoading,
+                            modifier = Modifier.atrilFocusVisual(shape = RoundedCornerShape(50), scale = 1.04f),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(tr("platforms.refresh"))
+                        }
+                    }
+                    if (platforms.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = platformQuery,
+                            onValueChange = { platformQuery = it },
+                            placeholder = {
+                                Text(
+                                    tr("platforms.search_placeholder"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            trailingIcon = if (platformQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { platformQuery = "" },
+                                        modifier = Modifier.atrilFocusVisual(
+                                            shape = CircleShape,
+                                            scale = 1.05f,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = tr("library.clear_search"),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .atrilFocusVisual(
+                                    shape = RoundedCornerShape(12.dp),
+                                    scale = 1.02f,
+                                ),
+                        )
                     }
                 }
             }
@@ -370,12 +431,27 @@ fun PlatformsScreen() {
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
-            ) {
-                items(platforms, key = { it.id }) { platform ->
+            if (platforms.isNotEmpty() && visiblePlatforms.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        tr("platforms.search_empty", platformQuery),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                ) {
+                    items(visiblePlatforms, key = { it.id }) { platform ->
                     PlatformCard(
                         platform = platform,
                         firstFocusRequester = if (platform.id == firstPlatformId) {
@@ -397,6 +473,7 @@ fun PlatformsScreen() {
                         },
                         localStat = localStatFor(libraryStats, platform.slug),
                     )
+                }
                 }
             }
         }
