@@ -23,16 +23,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -73,6 +77,8 @@ import coil.request.ImageRequest
 import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.ShelfSort
+import es.davidadrianrg.atril.core.library.ShelfSorter
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
@@ -119,6 +125,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     var selectedRomId by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<ShelfItem?>(null) }
     var platformFilter by remember { mutableStateOf<String?>(null) }
+    var shelfSort by remember { mutableStateOf(ShelfSort.NAME_ASC) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     // Ratios ya medidos por URL: al hacer scroll y volver a una tarjeta no
@@ -139,7 +146,13 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     val platformFiltered = items.filter {
         platformFilter == null || it.rom.platformSlug == platformFilter
     }
-    val visibleItems = TitleSearch.filter(platformFiltered, searchQuery) { it.rom.name }
+    val sortedItems = ShelfSorter.sort(
+        platformFiltered,
+        shelfSort,
+        { it.rom.name },
+        { it.fileSizeBytes },
+    )
+    val visibleItems = TitleSearch.filter(sortedItems, searchQuery) { it.rom.name }
     val visibleBytes = visibleItems.sumOf { it.fileSizeBytes }
 
     // Foco con mando/teclado: un FocusRequester por tarjeta para poder
@@ -194,6 +207,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
             ShelfHeader(
                 count = visibleItems.size,
                 totalBytes = visibleBytes,
+                hasItems = items.isNotEmpty(),
+                sort = shelfSort,
+                onSortChange = { shelfSort = it },
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
                 onSearchQueryChange = { searchQuery = it },
@@ -439,6 +455,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
 private fun ShelfHeader(
     count: Int,
     totalBytes: Long,
+    hasItems: Boolean,
+    sort: ShelfSort,
+    onSortChange: (ShelfSort) -> Unit,
     searchExpanded: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
@@ -461,6 +480,47 @@ private fun ShelfHeader(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (hasItems) {
+                var sortMenu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(
+                        onClick = { sortMenu = true },
+                        modifier = Modifier.atrilFocusVisual(
+                            shape = CircleShape,
+                            scale = 1.10f,
+                        ),
+                    ) {
+                        Icon(
+                            Icons.Filled.Sort,
+                            contentDescription = tr("library.sort_by", tr(sort.labelKey)),
+                            tint = if (sort != ShelfSort.NAME_ASC) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = sortMenu,
+                        onDismissRequest = { sortMenu = false },
+                    ) {
+                        ShelfSort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (option == sort) "● " + tr(option.labelKey)
+                                        else tr(option.labelKey),
+                                    )
+                                },
+                                onClick = {
+                                    onSortChange(option)
+                                    sortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
             IconButton(
                 onClick = onToggleSearch,
