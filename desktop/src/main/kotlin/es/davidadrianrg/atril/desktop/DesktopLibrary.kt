@@ -35,6 +35,7 @@ class DesktopLibrary(private val file: File) {
         val localPath: String? = null,
         val savesPathOverride: String? = null,
         val excludedFromSync: Boolean = false,
+        val downloadedAt: Long = 0L,
     )
 
     data class PlatformEntry(
@@ -62,6 +63,12 @@ class DesktopLibrary(private val file: File) {
         props["$p.path"] = entry.localPath ?: ""
         props["$p.savesPath"] = entry.savesPathOverride ?: ""
         props["$p.excluded"] = entry.excludedFromSync.toString()
+        // La fecha de llegada se fija una sola vez: actualizar la ruta de saves
+        // o excluir del sync no debe rejuvenecer el juego.
+        if (props.getProperty("$p.added") == null) {
+            val added = entry.downloadedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+            props["$p.added"] = added.toString()
+        }
         persist()
     }
 
@@ -107,6 +114,7 @@ class DesktopLibrary(private val file: File) {
             localPath = props.getProperty("rom.$id.path")?.takeIf { it.isNotBlank() },
             savesPathOverride = props.getProperty("rom.$id.savesPath")?.takeIf { it.isNotBlank() },
             excludedFromSync = props.getProperty("rom.$id.excluded") == "true",
+            downloadedAt = props.getProperty("rom.$id.added")?.toLongOrNull() ?: 0L,
         )
     }
 }

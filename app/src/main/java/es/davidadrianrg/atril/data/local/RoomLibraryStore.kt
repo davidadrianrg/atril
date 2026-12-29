@@ -36,6 +36,7 @@ private fun DownloadedRomEntity.toRecord() = LibraryRomRecord(
     fileSizeBytes = fileSizeBytes,
     savesPathOverride = savesPathOverride,
     excludedFromSync = excludedFromSync,
+    downloadedAt = downloadedAt,
 )
 
 private fun PlatformEntity.toRecord() = LibraryPlatformRecord(

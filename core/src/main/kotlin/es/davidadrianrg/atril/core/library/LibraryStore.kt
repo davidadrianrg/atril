@@ -14,6 +14,7 @@ data class LibraryRomRecord(
     val fileSizeBytes: Long = 0L,
     val savesPathOverride: String? = null,
     val excludedFromSync: Boolean = false,
+    val downloadedAt: Long = 0L,
 ) {
     /** Marcado a mano como descargado, sin fichero gestionado. */
     val isManual: Boolean get() = localPath.isBlank()
