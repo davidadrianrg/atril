@@ -102,6 +102,7 @@ import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.TitleSearch
+import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
 import es.davidadrianrg.atril.core.storage.StorageSummary
@@ -2122,9 +2123,13 @@ fun ShelfScreen(state: DesktopAppState) {
                         )
                         Spacer(Modifier.width(10.dp))
                     }
+                    val visibleBytes = visibleItems.sumOf { it.second.fileSizeBytes }
                     if (visibleItems.isNotEmpty() || items.isNotEmpty()) {
                         Text(
-                            tr("shelf.count", visibleItems.size.toString()),
+                            shelfHeaderBadge(
+                                visibleItems.size,
+                                if (visibleBytes > 0L) formatStorageBytes(visibleBytes) else null,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier

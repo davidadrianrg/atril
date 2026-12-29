@@ -73,6 +73,7 @@ import coil.request.ImageRequest
 import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
+import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
 import es.davidadrianrg.atril.domain.model.formatBytesForUi

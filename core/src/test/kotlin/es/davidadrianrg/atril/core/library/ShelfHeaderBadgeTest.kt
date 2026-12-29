@@ -1,4 +1,4 @@
-package es.davidadrianrg.atril.ui.screens
+package es.davidadrianrg.atril.core.library
 
 import es.davidadrianrg.atril.core.i18n.tr
 import org.junit.Assert.assertEquals
@@ -23,5 +23,11 @@ class ShelfHeaderBadgeTest {
         val expected = tr("shelf.count", "7")
         assertEquals(expected, shelfHeaderBadge(count = 7, sizeText = "   "))
         assertEquals(expected, shelfHeaderBadge(count = 7, sizeText = ""))
+    }
+
+    @Test
+    fun `zero count still renders the count label`() {
+        val expected = tr("shelf.count", "0")
+        assertEquals(expected, shelfHeaderBadge(count = 0, sizeText = null))
     }
 }
