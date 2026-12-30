@@ -45,6 +45,20 @@ object ShelfLayout {
         return cardWidth / normalizeRatio(ratio)
     }
 
+    /**
+     * Alto de una tarjeta: carátula a su ratio + bloque fijo (texto fijo,
+     * espaciados y padding). No depende de los ratios vecinos de la fila.
+     */
+    fun cardHeight(cardWidth: Float, ratio: Float, fixedBlockHeight: Float): Float {
+        if (!cardWidth.isFinite() || cardWidth <= 0f) return 0f
+        val fixed = if (fixedBlockHeight.isFinite() && fixedBlockHeight > 0f) {
+            fixedBlockHeight
+        } else {
+            0f
+        }
+        return coverHeight(cardWidth, ratio) + fixed
+    }
+
     /** Alto de fila: se adapta a la carátula más alta de la fila. */
     fun rowHeight(cardWidth: Float, ratios: List<Float>): Float =
         ratios.maxOfOrNull { coverHeight(cardWidth, it) } ?: 0f
