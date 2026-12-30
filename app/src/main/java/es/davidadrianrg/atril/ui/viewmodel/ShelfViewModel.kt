@@ -181,7 +181,10 @@ class ShelfViewModel(
                             )
                         ShelfItem(
                             rom = repRom,
-                            platformLabel = platform?.name ?: repRom.platformSlug.uppercase(),
+                            platformLabel = es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(
+                                repRom.platformSlug,
+                                platform?.name,
+                            ),
                             groupRomIds = entry.allRomIds.filter { it in downloadedIds },
                             discCount = entry.discCount,
                             savesPathOverride = repEntity.savesPathOverride,

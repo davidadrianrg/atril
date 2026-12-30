@@ -70,4 +70,35 @@ class PlatformSearchTest {
         assertEquals(emptyList<Platform>(), filter("atari"))
         assertFalse(PlatformSearch.matches("Super Nintendo", "snes", "atari"))
     }
+
+    @Test
+    fun `aliases are searched too so the RomM name still matches`() {
+        val withAlias = listOf(Platform("Sega Mega Drive", "genesis-slash-megadrive"))
+        assertEquals(
+            withAlias,
+            PlatformSearch.filter(
+                withAlias,
+                "megadrive",
+                { it.name },
+                { it.slug },
+                aliases = { listOf("Sega MegaDrive") },
+            ),
+        )
+        assertTrue(
+            PlatformSearch.matches(
+                "Sega Mega Drive",
+                "genesis-slash-megadrive",
+                "megadrive",
+                aliases = listOf("Sega MegaDrive"),
+            ),
+        )
+        assertFalse(
+            PlatformSearch.matches(
+                "Sega Mega Drive",
+                "genesis-slash-megadrive",
+                "nintendo",
+                aliases = listOf("Sega MegaDrive (RomM)"),
+            ),
+        )
+    }
 }

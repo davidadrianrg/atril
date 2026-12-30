@@ -15,6 +15,7 @@ import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.domain.model.Rom
 import es.davidadrianrg.atril.domain.model.RomFile
 import es.davidadrianrg.atril.core.download.PathMapper
+import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -124,6 +125,45 @@ class RomRepository(
                 null, es.davidadrianrg.atril.domain.model.PlatformDownloadStorage.ASK -> null
             },
         )
+    }
+
+    /**
+     * Actualiza el localPath de los ROMs descargados de una plataforma tras
+     * renombrar su carpeta (pares rutaAntigua → rutaNueva por raíz).
+     */
+    suspend fun relocatePlatformDownloadFolderPaths(
+        platformSlug: String,
+        moves: List<Pair<String, String>>,
+    ) {
+        for ((oldDir, newDir) in moves) {
+            if (oldDir == newDir) continue
+            romDao.relocateLocalPathPrefix(
+                platformSlug = platformSlug,
+                oldPrefix = oldDir.trimEnd('/') + "/",
+                newPrefix = newDir.trimEnd('/') + "/",
+            )
+        }
+    }
+
+    /**
+     * Guarda el override de carpeta de descarga de una plataforma.
+     *
+     * Valida y sanea el valor con [PlatformNaming.sanitizeFolderOverride]: si
+     * es vacío se guarda null (= carpeta ES-DE por defecto); si es inválido
+     * devuelve false sin tocar la base de datos. Un valor igual a la carpeta
+     * ES-DE por defecto también se normaliza a null.
+     */
+    suspend fun updatePlatformDownloadFolder(id: Int, folder: String?): Boolean {
+        val platform = platformDao.getPlatformById(id) ?: return false
+        val sanitized = if (folder.isNullOrBlank()) {
+            null
+        } else {
+            PlatformNaming.sanitizeFolderOverride(folder) ?: return false
+        }
+        val defaultFolder = PlatformNaming.esdeFolder(platform.slug, platform.name)
+        val normalized = sanitized?.takeIf { it != defaultFolder }
+        platformDao.updateDownloadFolderOverride(id, normalized)
+        return true
     }
 
     /** Persiste el aspect ratio medido a partir de covers reales de la plataforma. */
@@ -285,7 +325,13 @@ class RomRepository(
             val source = File(entity.localPath)
             if (!source.exists()) return@withContext MoveResult.SourceMissing
 
-            val targetDir = PathMapper.getPlatformDir(targetRoot, entity.platformSlug)
+            val platform = platformDao.getPlatformBySlug(entity.platformSlug)
+            val targetDir = PathMapper.getPlatformDir(
+                targetRoot,
+                entity.platformSlug,
+                platform?.downloadFolderOverride,
+                platform?.name,
+            )
             if (!targetDir.exists() && !targetDir.mkdirs()) {
                 return@withContext MoveResult.Error(tr("android.repository.move_create_dir_failed", targetDir))
             }
@@ -426,7 +472,15 @@ class RomRepository(
             for (platform in platforms) {
                 onProgress(platform.name)
                 // Si la carpeta de la plataforma no existe en ninguna raíz, saltamos su escaneo.
-                val hasPlatformDir = roots.any { PathMapper.getPlatformDir(it, platform.slug).isDirectory }
+                // Se respeta el override de carpeta de descarga y el fallback a la carpeta antigua.
+                val hasPlatformDir = roots.any {
+                    PathMapper.getPlatformDir(
+                        it,
+                        platform.slug,
+                        platform.downloadFolderOverride,
+                        platform.name,
+                    ).isDirectory
+                }
                 if (!hasPlatformDir) continue
 
                 var offset = 0
@@ -438,7 +492,12 @@ class RomRepository(
                     for (rom in roms) {
                         scanned++
                         if (rom.id in alreadyDownloaded) continue
-                        val localFile = findRomFileOnDisk(roots, rom) ?: continue
+                        val localFile = findRomFileOnDisk(
+                            roots,
+                            rom,
+                            platform.downloadFolderOverride,
+                            platform.name,
+                        ) ?: continue
                         romDao.insertDownloadedRom(
                             DownloadedRomEntity(
                                 romId = rom.id,
@@ -474,16 +533,26 @@ class RomRepository(
      * 3. Nombre sin extensión: rom.fileNameNoExt + cualquier extensión válida
      * 4. Nombre base del fichero local coincide con fileNameNoExt (sin tags ni ext)
      */
-    private fun findRomFileOnDisk(roots: List<String>, rom: Rom): File? {
+    private fun findRomFileOnDisk(
+        roots: List<String>,
+        rom: Rom,
+        folderOverride: String? = null,
+        rommName: String? = null,
+    ): File? {
         for (root in roots) {
-            val found = findRomFileOnDisk(root, rom)
+            val found = findRomFileOnDisk(root, rom, folderOverride, rommName)
             if (found != null) return found
         }
         return null
     }
 
-    private fun findRomFileOnDisk(romsRootPath: String, rom: Rom): File? {
-        val platformDir = PathMapper.getPlatformDir(romsRootPath, rom.platformSlug)
+    private fun findRomFileOnDisk(
+        romsRootPath: String,
+        rom: Rom,
+        folderOverride: String? = null,
+        rommName: String? = null,
+    ): File? {
+        val platformDir = PathMapper.getPlatformDir(romsRootPath, rom.platformSlug, folderOverride, rommName)
         if (!platformDir.isDirectory) return null
         val entries = platformDir.listFiles() ?: return null
         if (entries.isEmpty()) return null
@@ -549,6 +618,7 @@ class RomRepository(
         aspectRatio = aspectRatio,
         measuredAspectRatio = measuredAspectRatio,
         downloadStorage = es.davidadrianrg.atril.domain.model.PlatformDownloadStorage.fromRaw(downloadStorage),
+        downloadFolderOverride = downloadFolderOverride,
     )
 
     private fun RomDto.toDomain(): Rom {

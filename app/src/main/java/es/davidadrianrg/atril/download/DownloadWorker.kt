@@ -96,15 +96,31 @@ class DownloadWorker(
 
         if (apiKey.isEmpty()) return@withContext Result.failure()
 
+        // Override de carpeta de descarga por plataforma (null = ES-DE por defecto).
+        // Si la plataforma no está en Room se usa el comportamiento por defecto.
+        val platformEntity = runCatching {
+            AtrilDatabase.getDatabase(applicationContext)
+                .platformDao()
+                .getPlatformById(platformId)
+        }.getOrNull()
+        val folderOverride = platformEntity?.downloadFolderOverride
+        val rommName = platformEntity?.name
+
         // Ensure target platform directory exists
-        PathMapper.ensurePlatformDir(romsRootPath, platformSlug)
+        PathMapper.ensurePlatformDir(romsRootPath, platformSlug, folderOverride, rommName)
 
         // ── Space check: fail fast if the target volume can't hold the ROM ──
         // The API doesn't expose file size upfront for all endpoints, so we
         // estimate from the Content-Length of a HEAD-ish first response below.
         // Here we only guard the resume case: if a partial already occupies
         // more than the free space, abort before wasting bytes.
-        val targetFileForSpace = PathMapper.getRomFile(romsRootPath, platformSlug, fileName)
+        val targetFileForSpace = PathMapper.getRomFile(
+            romsRootPath,
+            platformSlug,
+            fileName,
+            folderOverride,
+            rommName,
+        )
         val spaceCheck = hasEnoughSpace(targetFileForSpace.parentFile, neededBytes = -1L)
         if (spaceCheck == SpaceCheck.NO_STORAGE) {
             return@withContext Result.failure(workDataOf(
@@ -138,6 +154,8 @@ class DownloadWorker(
                 performDownload(
                     apiService, romsRootPath, fileName, romId, romName, platformSlug,
                     expectedHash = inputData.getString(KEY_FILE_HASH),
+                    folderOverride = folderOverride,
+                    rommName = rommName,
                 )
             }
         } catch (e: HttpException) {
@@ -229,8 +247,16 @@ class DownloadWorker(
         romName: String,
         platformSlug: String,
         expectedHash: String? = null,
+        folderOverride: String? = null,
+        rommName: String? = null,
     ): Result {
-        val targetFile = PathMapper.getRomFile(romsRootPath, platformSlug, fileName)
+        val targetFile = PathMapper.getRomFile(
+            romsRootPath,
+            platformSlug,
+            fileName,
+            folderOverride,
+            rommName,
+        )
 
         // Offset de reanudación: tamaño del parcial si existe y es plausible
         val partialBytes = if (targetFile.exists()) targetFile.length() else 0L
@@ -284,7 +310,10 @@ class DownloadWorker(
                 contentLength <= 0L && response.code() == 200 -> {
                     // mod_zip: Content-Length = -1, stream comprimido al vuelo
                     reportProgress(0, true, romId, romName, fileName, platformSlug)
-                    extractZipStreamToDir(response.body()!!, PathMapper.getPlatformDir(romsRootPath, platformSlug))
+                    extractZipStreamToDir(
+                        response.body()!!,
+                        PathMapper.getPlatformDir(romsRootPath, platformSlug, folderOverride, rommName),
+                    )
                     wasZipStream = true
                 }
                 else -> {
