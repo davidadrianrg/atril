@@ -10,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,7 +97,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.DownloadFilter
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
+import es.davidadrianrg.atril.core.download.filterDownloads
+import es.davidadrianrg.atril.core.download.formatEtaFor
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
@@ -107,6 +109,7 @@ import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.ShelfSort
 import es.davidadrianrg.atril.core.library.ShelfSorter
 import es.davidadrianrg.atril.core.library.PlatformSearch
+import es.davidadrianrg.atril.core.library.platformCounts
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
@@ -622,7 +625,7 @@ fun LibraryScreen(state: DesktopAppState) {
     val batchScope = rememberCoroutineScope()
     val missingCount = remember(roms, version) { state.missingGames().size }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
         // Fila 1: título + selector de plataforma + búsqueda + acciones.
         // Misma cabecera compacta que Android: un solo renglón con el chip
         // de plataforma (se abre como desplegable), el buscador ocupando el
@@ -642,12 +645,12 @@ fun LibraryScreen(state: DesktopAppState) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     ),
                     modifier = Modifier
-                        .height(56.dp)
+                        .height(48.dp)
                         .desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.02f)
                         .clickable { platMenu = true },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -730,7 +733,7 @@ fun LibraryScreen(state: DesktopAppState) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Fila 3: filtros + orden + región + aleatorio
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -804,7 +807,7 @@ fun LibraryScreen(state: DesktopAppState) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         val selectedGame by state.selectedGame.collectAsState()
         val g = selectedGame
@@ -839,10 +842,10 @@ fun LibraryScreen(state: DesktopAppState) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(150.dp),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        columns = GridCells.Adaptive(140.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         gridItems(games.take(visibleCount), key = { it.rep.id }) { card ->
@@ -1109,6 +1112,14 @@ fun DownloadsScreen(state: DesktopAppState) {
     val tasks by state.tasks.collectAsState()
     val stats by state.localStats.collectAsState()
     val active = tasks.count { it.active }
+    var downloadFilter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+    val filteredTasks = filterDownloads(
+        tasks,
+        downloadFilter,
+        active = { it.active },
+        failed = { it.status == "error" },
+        completed = { it.status == "done" },
+    )
 
     LaunchedEffect(Unit) { state.refreshLocalStats() }
 
@@ -1148,6 +1159,39 @@ fun DownloadsScreen(state: DesktopAppState) {
 
         DownloadsStorageCard(storage)
 
+        if (tasks.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.ALL,
+                    onClick = { downloadFilter = DownloadFilter.ALL },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.all")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.ACTIVE,
+                    onClick = { downloadFilter = DownloadFilter.ACTIVE },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.active")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.FAILED,
+                    onClick = { downloadFilter = DownloadFilter.FAILED },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.failed")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.COMPLETED,
+                    onClick = { downloadFilter = DownloadFilter.COMPLETED },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.completed")) },
+                )
+            }
+        }
+
         if (tasks.isEmpty()) {
             EmptyState(
                 icon = AppIcons.Download,
@@ -1166,11 +1210,19 @@ fun DownloadsScreen(state: DesktopAppState) {
                     }
                 },
             )
+        } else if (filteredTasks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    tr("downloads.filter.empty"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val listState = rememberLazyListState()
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(tasks, key = { it.romId }) { t ->
+                    items(filteredTasks, key = { it.romId }) { t ->
                         DownloadCard(t, state)
                     }
                 }
@@ -1269,7 +1321,8 @@ private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
                     Row {
                         Text(
                             "${formatBytes(t.bytesRead)} / ${formatBytes(t.totalBytes)}" +
-                                if (t.speedBps > 0) " · ${formatSpeed(t.speedBps)}" else "",
+                                (if (t.speedBps > 0) " · ${formatSpeed(t.speedBps)}" else "") +
+                                formatEtaFor(t.bytesRead, t.totalBytes, t.speedBps)?.let { " · $it" }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -1725,6 +1778,12 @@ fun SettingsScreen(state: DesktopAppState) {
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
+                            // Mismo aviso que en Android: HTTP funciona, pero la API key va en claro.
+                            supportingText = if (serverUrl.value.trim().startsWith("http://", ignoreCase = true)) {
+                                { Text(tr("settings.server.http_warning")) }
+                            } else {
+                                null
+                            },
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2163,6 +2222,9 @@ fun ShelfScreen(state: DesktopAppState) {
             .distinctBy { it.first }
             .sortedBy { it.second }
     }
+    val countsByPlatform = remember(items) {
+        platformCounts(items) { (entry, dto) -> dto.platformSlug ?: entry.platformSlug }
+    }
     LaunchedEffect(platformsInShelf) {
         if (platformFilter != null && platformsInShelf.none { it.first == platformFilter }) {
             platformFilter = null
@@ -2304,14 +2366,26 @@ fun ShelfScreen(state: DesktopAppState) {
                             selected = platformFilter == null,
                             onClick = { platformFilter = null },
                             modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
-                            label = { Text(tr("shelf.filter.all")) },
+                            label = {
+                                Text(
+                                    tr("shelf.filter.count", tr("shelf.filter.all"), items.size),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                         platformsInShelf.forEach { (slug, label) ->
                             FilterChip(
                                 selected = platformFilter == slug,
                                 onClick = { platformFilter = slug },
                                 modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        tr("shelf.filter.count", label, countsByPlatform[slug] ?: 0),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
@@ -2390,7 +2464,7 @@ fun ShelfScreen(state: DesktopAppState) {
                             items(rows, key = { row -> row.first().first.romId }) { rowItems ->
                                 Column {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(spacing),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
@@ -2474,7 +2548,6 @@ private fun DesktopShelfCard(
 
     Card(
         modifier = modifier
-            .fillMaxHeight()
             .desktopFocusVisual(shape = MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -2487,10 +2560,9 @@ private fun DesktopShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(8.dp)) {
-            // Todas las tarjetas de la fila miden igual: el hueco sobrante va
-            // arriba y carátula + texto quedan apoyados en la balda.
-            Spacer(Modifier.weight(1f))
+        // La tarjeta se ajusta a su contenido (carátula + bloque de texto);
+        // la fila la apoya abajo sobre la balda sin estirarla.
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
             ShelfCoverImage(cover = cover, gameName = dto.name, modifier = Modifier.fillMaxWidth())
 
             Spacer(Modifier.height(8.dp))

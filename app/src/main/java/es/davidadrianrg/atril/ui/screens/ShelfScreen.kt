@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +78,7 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.ShelfSort
 import es.davidadrianrg.atril.core.library.ShelfSorter
+import es.davidadrianrg.atril.core.library.platformCounts
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
@@ -138,6 +138,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
             .distinctBy { it.first }
             .sortedBy { it.second }
     }
+    val countsByPlatform = remember(items) {
+        platformCounts(items) { it.rom.platformSlug }
+    }
     LaunchedEffect(platformsInShelf) {
         if (platformFilter != null && platformsInShelf.none { it.first == platformFilter }) {
             platformFilter = null
@@ -161,9 +164,10 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     val focusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val emptyActionRequester = remember { FocusRequester() }
     val initialFocusDone = remember { mutableStateOf(false) }
+    val rootView = LocalView.current
     LaunchedEffect(loading, items.isEmpty()) {
         if (!loading && items.isEmpty()) {
-            requestFocusWhenReady(emptyActionRequester)
+            requestFocusWhenReady(emptyActionRequester, rootView)
         }
     }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
@@ -171,8 +175,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     LaunchedEffect(firstVisibleId) {
         if (!initialFocusDone.value && firstVisibleId != null) {
             val requester = focusRequesters.getOrPut(firstVisibleId) { FocusRequester() }
-            requestFocusWhenReady(requester)
-            initialFocusDone.value = true
+            if (requestFocusWhenReady(requester, rootView)) {
+                initialFocusDone.value = true
+            }
         }
     }
     LaunchedEffect(selectedRomId, pendingDelete, restoreFocusRomId) {
@@ -180,7 +185,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
             val id = restoreFocusRomId
             val requester = id?.let { focusRequesters[it] }
             if (requester != null) {
-                requestFocusWhenReady(requester)
+                requestFocusWhenReady(requester, rootView)
             }
             restoreFocusRomId = null
         }
@@ -236,8 +241,10 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                             ),
                             label = {
                                 Text(
-                                    tr("shelf.filter.all"),
+                                    tr("shelf.filter.count", tr("shelf.filter.all"), items.size),
                                     style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                         )
@@ -252,7 +259,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                             ),
                             label = {
                                 Text(
-                                    label,
+                                    tr("shelf.filter.count", label, countsByPlatform[slug] ?: 0),
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -349,7 +356,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                         items(rows, key = { row -> row.first().rom.id }) { rowItems ->
                             Column {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(spacing),
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
@@ -685,7 +692,6 @@ private fun ShelfCard(
 
     Card(
         modifier = modifier
-            .fillMaxHeight()
             .atrilFocusVisual(
                 shape = MaterialTheme.shapes.medium,
                 focusRequester = focusRequester,
@@ -701,10 +707,9 @@ private fun ShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {
-            // Empuja el contenido hacia abajo: todas las tarjetas de la fila
-            // miden igual y carátula + texto quedan apoyados en la balda.
-            Spacer(Modifier.weight(1f))
+        // La tarjeta se ajusta a su contenido (carátula + bloque de texto);
+        // la fila la apoya abajo sobre la balda sin estirarla.
+        Column(Modifier.fillMaxWidth().padding(6.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
