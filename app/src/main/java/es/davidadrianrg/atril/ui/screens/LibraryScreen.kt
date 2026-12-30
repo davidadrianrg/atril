@@ -109,6 +109,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -157,7 +158,9 @@ import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.domain.model.Rom
 import es.davidadrianrg.atril.domain.model.RomWithStatus
 import es.davidadrianrg.atril.ui.focus.AtrilAlertDialog
+import es.davidadrianrg.atril.ui.focus.GamepadPaging
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
+import es.davidadrianrg.atril.ui.focus.WindowFocusInitialEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
 import es.davidadrianrg.atril.ui.focus.rememberDialogFocusReturn
@@ -2327,8 +2330,12 @@ private fun DetailRow(label: String, value: String) {
 /**
  * Visor de capturas a pantalla completa: pager horizontal con zoom por doble
  * toque (pinch-zoom quedará para una iteración futura), contador "n / total",
- * cierre por botón o toque fuera. Las imágenes se cargan a resolución completa
- * desde el servidor de RomM (con la caché de disco de Coil).
+ * cambio de captura con LB/RB (L1/R1) del mando y cierre por botón o toque
+ * fuera. Las imágenes se cargan a resolución completa desde el servidor de
+ * RomM (con la caché de disco de Coil).
+ *
+ * La cruceta izquierda/derecha no pagina a propósito: mueve el foco entre el
+ * botón de cerrar y la captura, y debe seguir haciéndolo sin cambiar de página.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2339,15 +2346,38 @@ private fun ScreenshotViewerDialog(
 ) {
     val pagerState = rememberPagerState(initialPage = initialIndex) { screenshots.size }
     val closeRequester = remember { FocusRequester() }
+    val viewerRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     rememberDialogFocusReturn()
+    val goToPage: (GamepadPaging.Direction) -> Unit = { direction ->
+        val target = GamepadPaging.targetPage(
+            currentPage = pagerState.currentPage,
+            pageCount = screenshots.size,
+            direction = direction,
+        )
+        if (target != pagerState.currentPage) {
+            scope.launch { pagerState.animateScrollToPage(target) }
+        }
+    }
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.95f))
-                .gamepadNavigation(onBack = onDismiss),
+                .gamepadNavigation(
+                    onBack = onDismiss,
+                    onPagePrevious = { goToPage(GamepadPaging.Direction.PREVIOUS) },
+                    onPageNext = { goToPage(GamepadPaging.Direction.NEXT) },
+                )
+                .focusRequester(viewerRequester)
+                .focusable(),
         ) {
-            InitialFocusEffect(closeRequester, key = initialIndex)
+            // El foco inicial cae en el propio visor (contenedor enfocable) y no
+            // en el botón cerrar: pedirlo antes de que la ventana del diálogo
+            // tenga foco se perdía y el primer L1/R1 no llegaba a nada. Así
+            // L1/R1 paginan desde la primera pulsación y la cruceta sigue
+            // moviendo el foco entre la captura y el botón cerrar.
+            WindowFocusInitialEffect(viewerRequester, key = initialIndex)
             HorizontalPager(state = pagerState) { page ->
                 var zoomed by remember(page) { mutableStateOf(false) }
                 AsyncImage(
@@ -2363,15 +2393,27 @@ private fun ScreenshotViewerDialog(
                         ),
                 )
             }
-            // Contador de página
-            Text(
-                text = "${pagerState.currentPage + 1} / ${screenshots.size}",
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
+            // Contador de página y pista de mando
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 24.dp),
-            )
+            ) {
+                Text(
+                    text = "${pagerState.currentPage + 1} / ${screenshots.size}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                if (screenshots.size > 1) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = tr("game.viewer.page_hint"),
+                        color = Color.White.copy(alpha = 0.76f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
             // Botón cerrar
             IconButton(
                 onClick = onDismiss,
