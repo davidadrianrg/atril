@@ -161,10 +161,12 @@ fun SyncScreen() {
     }
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         topBar = {
             TopAppBar(
                 title = { Text(tr("android.sync.title")) },
                 modifier = Modifier.height(if (compact) 48.dp else 64.dp),
+                windowInsets = es.davidadrianrg.atril.ui.navigation.screenTopAppBarWindowInsets(),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),

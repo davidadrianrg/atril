@@ -595,6 +595,7 @@ fun LibraryScreen() {
     val headerState = es.davidadrianrg.atril.ui.components.rememberCollapsingHeaderState()
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
