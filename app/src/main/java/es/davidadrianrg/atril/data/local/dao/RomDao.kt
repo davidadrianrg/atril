@@ -41,6 +41,20 @@ interface RomDao {
     @Query("UPDATE downloaded_roms SET localPath = :localPath WHERE romId = :romId")
     suspend fun updateLocalPath(romId: Int, localPath: String)
 
+    /**
+     * Reescribe el prefijo de localPath de los ROMs de una plataforma cuando
+     * se renombra su carpeta de descarga (mover override de carpeta).
+     */
+    @Query(
+        """
+        UPDATE downloaded_roms
+        SET localPath = :newPrefix || substr(localPath, length(:oldPrefix) + 1)
+        WHERE platformSlug = :platformSlug
+          AND substr(localPath, 1, length(:oldPrefix)) = :oldPrefix
+        """
+    )
+    suspend fun relocateLocalPathPrefix(platformSlug: String, oldPrefix: String, newPrefix: String)
+
     @Query("DELETE FROM downloaded_roms WHERE romId = :romId")
     suspend fun deleteDownloadedRom(romId: Int)
 

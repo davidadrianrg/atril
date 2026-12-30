@@ -16,7 +16,7 @@ import es.davidadrianrg.atril.data.local.entity.PlatformEntity
         PlatformEntity::class,
         DownloadedRomEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AtrilDatabase : RoomDatabase() {
@@ -79,6 +79,17 @@ abstract class AtrilDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migration 7 → 8: añade el override de carpeta de descarga por
+         * plataforma (subcarpeta dentro del root de ROMs). Null = carpeta
+         * ES-DE/Jump por defecto.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE platforms ADD COLUMN downloadFolderOverride TEXT DEFAULT NULL")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AtrilDatabase? = null
 
@@ -89,7 +100,7 @@ abstract class AtrilDatabase : RoomDatabase() {
                     AtrilDatabase::class.java,
                     "atril.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }

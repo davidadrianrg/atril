@@ -41,13 +41,9 @@ class DownloadEngine(
         onProgress: (Progress) -> Unit = {},
     ): Result = withContext(Dispatchers.IO) {
         val fileName = rom.fileName
-        // Carpeta por plataforma (override del usuario) o slug por defecto
-        val folderOverride = library?.platform(rom.platformSlug ?: "")?.romsFolderOverride
-        val targetDir = if (!folderOverride.isNullOrBlank()) {
-            File(romsRoot, folderOverride).also { it.mkdirs() }
-        } else {
-            PathMapper.getPlatformDir(romsRoot.absolutePath, rom.platformSlug ?: "unknown").also { it.mkdirs() }
-        }
+        val slug = rom.platformSlug ?: "unknown"
+        val folderOverride = library?.platform(slug)?.romsFolderOverride
+        val targetDir = PathMapper.getPlatformDir(romsRoot.absolutePath, slug, folderOverride).also { it.mkdirs() }
 
         // Fichero objetivo y parcial previo (para reanudar) se calculan ANTES
         // de la petición: el Range depende de lo que ya hay en disco.

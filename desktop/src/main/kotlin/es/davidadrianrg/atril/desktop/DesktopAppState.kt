@@ -4,6 +4,7 @@ import es.davidadrianrg.atril.core.auth.DeviceAuthRequest
 import es.davidadrianrg.atril.core.auth.QrLoginState
 import es.davidadrianrg.atril.core.auth.runQrLogin
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.remote.dto.SaveDto
 import es.davidadrianrg.atril.core.remote.dto.SearchRomDto
 import es.davidadrianrg.atril.core.remote.dto.StateDto
@@ -339,10 +340,39 @@ class DesktopAppState(private val scope: CoroutineScope) {
     /** Config persistida de una plataforma (emulator, saves, carpeta ROMs). */
     fun platformConfig(slug: String) = library.platform(slug)
 
-    /** Fija la carpeta de ROMs relativa al root (vacío = slug por defecto). */
+    /** Fija la carpeta de ROMs relativa al root (vacío = carpeta ES-DE por defecto). */
     fun setPlatformFolder(slug: String, folder: String) {
         val cur = library.platform(slug)
-        library.upsertPlatform(cur.copy(romsFolderOverride = folder.ifBlank { null }))
+        val trimmed = folder.trim()
+        val sanitized = if (trimmed.isEmpty()) {
+            null
+        } else {
+            PlatformNaming.sanitizeFolderOverride(trimmed)
+        }
+        if (trimmed.isNotEmpty() && sanitized == null) {
+            showSnackbar(tr("android.platforms.folder_invalid"))
+            return
+        }
+        val defaultFolder = PlatformNaming.esdeFolder(slug)
+        val newOverride = sanitized?.takeIf { it != defaultFolder }
+        val result = es.davidadrianrg.atril.core.download.PathMapper.movePlatformFolder(
+            romsRootPath = config.romsRoot,
+            platformSlug = slug,
+            oldOverride = cur.romsFolderOverride,
+            newOverride = newOverride,
+        )
+        when (result) {
+            es.davidadrianrg.atril.core.download.PathMapper.FolderMoveResult.TargetNotEmpty -> {
+                showSnackbar(tr("android.platforms.folder_conflict", newOverride ?: defaultFolder))
+                return
+            }
+            is es.davidadrianrg.atril.core.download.PathMapper.FolderMoveResult.Failed -> {
+                showSnackbar(tr("android.platforms.folder_move_failed"))
+                return
+            }
+            else -> {}
+        }
+        library.upsertPlatform(cur.copy(romsFolderOverride = newOverride))
     }
 
     /** Fija la ruta base de saves (vacío = default del emulador). */
@@ -738,8 +768,9 @@ class DesktopAppState(private val scope: CoroutineScope) {
                             // Solo borramos si la carpeta es exclusiva del juego
                             // (subcarpeta con su nombre), nunca la carpeta de la
                             // plataforma completa.
+                            val folderOverride = library.platform(rom.platformSlug ?: "unknown").romsFolderOverride
                             val platformDir = es.davidadrianrg.atril.core.download.PathMapper
-                                .getPlatformDir(config.romsRoot, rom.platformSlug ?: "unknown")
+                                .getPlatformDir(config.romsRoot, rom.platformSlug ?: "unknown", folderOverride)
                             if (f.canonicalPath == platformDir.canonicalPath) {
                                 sharedDir = true
                             } else {
@@ -813,8 +844,9 @@ class DesktopAppState(private val scope: CoroutineScope) {
                     val romsOfPlatform = withContext(Dispatchers.IO) { fetchAllRoms(svc, p.id) }
                     checked += romsOfPlatform.size
 
-                    val folder = library.platform(p.slug).romsFolderOverride ?: p.slug
-                    val dir = File(config.romsRoot, folder)
+                    val folderOverride = library.platform(p.slug).romsFolderOverride
+                    val dir = es.davidadrianrg.atril.core.download.PathMapper
+                        .getPlatformDir(config.romsRoot, p.slug, folderOverride, p.displayName ?: p.name)
                     val diskFiles = mutableSetOf<String>()
                     if (dir.isDirectory) {
                         withContext(Dispatchers.IO) {

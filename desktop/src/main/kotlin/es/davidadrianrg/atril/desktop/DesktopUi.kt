@@ -109,6 +109,7 @@ import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.ShelfSort
 import es.davidadrianrg.atril.core.library.ShelfSorter
 import es.davidadrianrg.atril.core.library.PlatformSearch
+import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.library.platformCounts
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
@@ -305,7 +306,13 @@ fun PlatformsScreen(state: DesktopAppState) {
     val stats by state.localStats.collectAsState()
     var platformQuery by remember { mutableStateOf("") }
     val visiblePlatforms = remember(platforms, platformQuery) {
-        PlatformSearch.filter(platforms, platformQuery, { it.name }, { it.slug })
+        PlatformSearch.filter(
+            items = platforms,
+            query = platformQuery,
+            name = { PlatformNaming.esdeDisplayName(it.slug, it.displayName ?: it.name) },
+            slug = { it.slug },
+            aliases = { listOfNotNull(it.name, it.displayName) },
+        )
     }
 
     LaunchedEffect(connected) {
@@ -496,7 +503,7 @@ private fun PlatformConfigCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        p.displayName ?: p.name,
+                        PlatformNaming.esdeDisplayName(p.slug, p.displayName ?: p.name),
                         style = MaterialTheme.typography.titleSmall,
                         color = if (hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
@@ -538,7 +545,8 @@ private fun PlatformConfigCard(
 @Composable
 private fun PlatformConfigDialog(p: PlatformDto, state: DesktopAppState, onDismiss: () -> Unit) {
     val cfg = remember { state.platformConfig(p.slug) }
-    var folder by remember { mutableStateOf(cfg.romsFolderOverride ?: p.slug) }
+    val defaultFolder = remember(p.slug, p.name) { PlatformNaming.esdeFolder(p.slug, p.displayName ?: p.name) }
+    var folder by remember { mutableStateOf(cfg.romsFolderOverride ?: defaultFolder) }
     var savesPath by remember { mutableStateOf(cfg.savesPathOverride ?: "") }
     var emulator by remember { mutableStateOf(cfg.emulatorId ?: "") }
 
@@ -560,13 +568,14 @@ private fun PlatformConfigDialog(p: PlatformDto, state: DesktopAppState, onDismi
             }) { Text(tr("common.save")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("common.cancel")) } },
-        title = { Text(p.displayName ?: p.name) },
+        title = { Text(PlatformNaming.esdeDisplayName(p.slug, p.displayName ?: p.name)) },
         text = {
             Column {
                 OutlinedTextField(
                     folder,
                     { folder = it },
                     label = { Text(tr("platforms.config.roms_folder")) },
+                    supportingText = { Text(tr("platforms.config.roms_folder_hint", defaultFolder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -673,7 +682,11 @@ fun LibraryScreen(state: DesktopAppState) {
                     )
                     state.visiblePlatforms().forEach { p ->
                         DropdownMenuItem(
-                            text = { Text("${p.displayName ?: p.name} (${p.romCount})") },
+                            text = {
+                                Text(
+                                    "${PlatformNaming.esdeDisplayName(p.slug, p.displayName ?: p.name)} (${p.romCount})",
+                                )
+                            },
                             onClick = {
                                 state.selectPlatformBySlug(p.slug)
                                 state.setSearch("")
@@ -1100,7 +1113,10 @@ private fun GameCardItem(card: GameCard, state: DesktopAppState, ratio: Float, t
 private fun visiblePlatformsLabel(state: DesktopAppState, selSlug: String?): String {
     if (selSlug == null) return tr("library.all_platforms") + " ▾"
     val p = state.visiblePlatforms().firstOrNull { it.slug == selSlug }
-    return (p?.displayName ?: p?.name ?: selSlug) + " ▾"
+    return PlatformNaming.esdeDisplayName(
+        p?.slug ?: selSlug,
+        p?.displayName ?: p?.name,
+    ) + " ▾"
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -2517,7 +2533,10 @@ private fun DesktopShelfPlank() {
 
 private fun shelfPlatformLabel(state: DesktopAppState, dto: RomDto, entry: DesktopLibrary.RomEntry): String {
     val slug = dto.platformSlug ?: entry.platformSlug
-    return state.platforms.value.firstOrNull { it.slug == slug }?.name ?: slug.uppercase()
+    return PlatformNaming.esdeDisplayName(
+        slug,
+        state.platforms.value.firstOrNull { it.slug == slug }?.name,
+    )
 }
 
 @Composable

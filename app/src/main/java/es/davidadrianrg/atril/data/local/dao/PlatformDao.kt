@@ -59,6 +59,15 @@ interface PlatformDao {
     @Query("UPDATE platforms SET downloadStorage = :storage WHERE id = :id")
     suspend fun updateDownloadStorage(id: Int, storage: String?)
 
+    @Query("UPDATE platforms SET downloadFolderOverride = :folder WHERE id = :id")
+    suspend fun updateDownloadFolderOverride(id: Int, folder: String?)
+
+    @Query("SELECT * FROM platforms WHERE id = :id LIMIT 1")
+    suspend fun getPlatformById(id: Int): PlatformEntity?
+
+    @Query("SELECT * FROM platforms WHERE slug = :slug LIMIT 1")
+    suspend fun getPlatformBySlug(slug: String): PlatformEntity?
+
     @Query("SELECT COUNT(*) FROM platforms")
     suspend fun count(): Int
 

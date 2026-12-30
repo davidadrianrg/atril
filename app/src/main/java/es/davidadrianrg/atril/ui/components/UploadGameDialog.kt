@@ -250,7 +250,15 @@ fun UploadGameDialog(
                                 shape = RoundedCornerShape(50),
                                 scale = 1.05f,
                             ),
-                            label = { Text(platform.name, style = MaterialTheme.typography.labelSmall) },
+                            label = {
+                                Text(
+                                    es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(
+                                        platform.slug,
+                                        platform.name,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
                         )
                     }
                 }
