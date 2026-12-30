@@ -106,4 +106,55 @@ class ShelfLayoutTest {
         }
         assertEquals(1, heights.distinct().size)
     }
+
+    @Test
+    fun `card height hugs its own cover plus fixed block regardless of row neighbours`() {
+        val width = 120f
+        val fixed = 48f
+        // 3DS (ratio 0.70) y Switch (ratio 1.0) en la misma fila.
+        val tall = ShelfLayout.cardHeight(width, 0.70f, fixed)
+        val short = ShelfLayout.cardHeight(width, 1.0f, fixed)
+        assertEquals(ShelfLayout.coverHeight(width, 0.70f) + fixed, tall, 0.0001f)
+        assertEquals(width + fixed, short, 0.0001f)
+        assertTrue(short < tall)
+
+        // La tarjeta corta no se estira a la altura de la más alta de la fila.
+        val rowShelfHeight = ShelfLayout.rowHeight(width, listOf(0.70f, 1.0f)) + fixed
+        assertEquals(tall, rowShelfHeight, 0.0001f)
+        assertTrue(short < rowShelfHeight)
+        assertEquals(
+            ShelfLayout.cardHeight(width, 1.0f, fixed),
+            short,
+            0.0001f,
+        )
+        // Mismo resultado acompañada de otras tarjetas o sola.
+        assertEquals(short, ShelfLayout.cardHeight(width, 1.0f, fixed), 0.0001f)
+    }
+
+    @Test
+    fun `card height handles clamps and invalid inputs`() {
+        assertEquals(
+            ShelfLayout.coverHeight(100f, ShelfLayout.MIN_RATIO) + 20f,
+            ShelfLayout.cardHeight(100f, 0.1f, 20f),
+            0.0001f,
+        )
+        assertEquals(
+            ShelfLayout.coverHeight(100f, ShelfLayout.MAX_RATIO) + 20f,
+            ShelfLayout.cardHeight(100f, 9f, 20f),
+            0.0001f,
+        )
+        assertEquals(0f, ShelfLayout.cardHeight(0f, 0.70f, 20f), 0.0001f)
+        assertEquals(0f, ShelfLayout.cardHeight(-5f, 0.70f, 20f), 0.0001f)
+        // Bloque fijo inválido no resta ni produce NaN.
+        assertEquals(
+            ShelfLayout.coverHeight(100f, 0.70f),
+            ShelfLayout.cardHeight(100f, 0.70f, Float.NaN),
+            0.0001f,
+        )
+        assertEquals(
+            ShelfLayout.coverHeight(100f, 0.70f),
+            ShelfLayout.cardHeight(100f, 0.70f, -10f),
+            0.0001f,
+        )
+    }
 }

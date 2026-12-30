@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -355,7 +353,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                         items(rows, key = { row -> row.first().rom.id }) { rowItems ->
                             Column {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(spacing),
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
@@ -691,7 +689,6 @@ private fun ShelfCard(
 
     Card(
         modifier = modifier
-            .fillMaxHeight()
             .atrilFocusVisual(
                 shape = MaterialTheme.shapes.medium,
                 focusRequester = focusRequester,
@@ -707,10 +704,9 @@ private fun ShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(6.dp)) {
-            // Empuja el contenido hacia abajo: todas las tarjetas de la fila
-            // miden igual y carátula + texto quedan apoyados en la balda.
-            Spacer(Modifier.weight(1f))
+        // La tarjeta se ajusta a su contenido (carátula + bloque de texto);
+        // la fila la apoya abajo sobre la balda sin estirarla.
+        Column(Modifier.fillMaxWidth().padding(6.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -10,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -2459,7 +2458,7 @@ fun ShelfScreen(state: DesktopAppState) {
                             items(rows, key = { row -> row.first().first.romId }) { rowItems ->
                                 Column {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(spacing),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
@@ -2543,7 +2542,6 @@ private fun DesktopShelfCard(
 
     Card(
         modifier = modifier
-            .fillMaxHeight()
             .desktopFocusVisual(shape = MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -2556,10 +2554,9 @@ private fun DesktopShelfCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight().padding(8.dp)) {
-            // Todas las tarjetas de la fila miden igual: el hueco sobrante va
-            // arriba y carátula + texto quedan apoyados en la balda.
-            Spacer(Modifier.weight(1f))
+        // La tarjeta se ajusta a su contenido (carátula + bloque de texto);
+        // la fila la apoya abajo sobre la balda sin estirarla.
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
             ShelfCoverImage(cover = cover, gameName = dto.name, modifier = Modifier.fillMaxWidth())
 
             Spacer(Modifier.height(8.dp))
