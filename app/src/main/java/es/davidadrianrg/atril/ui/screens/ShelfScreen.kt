@@ -79,6 +79,7 @@ import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.ShelfSort
 import es.davidadrianrg.atril.core.library.ShelfSorter
+import es.davidadrianrg.atril.core.library.platformCounts
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.data.local.ServerConfig
@@ -137,6 +138,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
         items.map { it.rom.platformSlug to it.platformLabel }
             .distinctBy { it.first }
             .sortedBy { it.second }
+    }
+    val countsByPlatform = remember(items) {
+        platformCounts(items) { it.rom.platformSlug }
     }
     LaunchedEffect(platformsInShelf) {
         if (platformFilter != null && platformsInShelf.none { it.first == platformFilter }) {
@@ -236,8 +240,10 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                             ),
                             label = {
                                 Text(
-                                    tr("shelf.filter.all"),
+                                    tr("shelf.filter.count", tr("shelf.filter.all"), items.size),
                                     style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                         )
@@ -252,7 +258,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
                             ),
                             label = {
                                 Text(
-                                    label,
+                                    tr("shelf.filter.count", label, countsByPlatform[slug] ?: 0),
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

@@ -110,6 +110,7 @@ import es.davidadrianrg.atril.core.library.ShelfLayout
 import es.davidadrianrg.atril.core.library.ShelfSort
 import es.davidadrianrg.atril.core.library.ShelfSorter
 import es.davidadrianrg.atril.core.library.PlatformSearch
+import es.davidadrianrg.atril.core.library.platformCounts
 import es.davidadrianrg.atril.core.library.TitleSearch
 import es.davidadrianrg.atril.core.library.shelfHeaderBadge
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
@@ -2216,6 +2217,9 @@ fun ShelfScreen(state: DesktopAppState) {
             .distinctBy { it.first }
             .sortedBy { it.second }
     }
+    val countsByPlatform = remember(items) {
+        platformCounts(items) { (entry, dto) -> dto.platformSlug ?: entry.platformSlug }
+    }
     LaunchedEffect(platformsInShelf) {
         if (platformFilter != null && platformsInShelf.none { it.first == platformFilter }) {
             platformFilter = null
@@ -2357,14 +2361,26 @@ fun ShelfScreen(state: DesktopAppState) {
                             selected = platformFilter == null,
                             onClick = { platformFilter = null },
                             modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
-                            label = { Text(tr("shelf.filter.all")) },
+                            label = {
+                                Text(
+                                    tr("shelf.filter.count", tr("shelf.filter.all"), items.size),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                         platformsInShelf.forEach { (slug, label) ->
                             FilterChip(
                                 selected = platformFilter == slug,
                                 onClick = { platformFilter = slug },
                                 modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
-                                label = { Text(label) },
+                                label = {
+                                    Text(
+                                        tr("shelf.filter.count", label, countsByPlatform[slug] ?: 0),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
