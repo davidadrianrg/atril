@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.LazyRow
@@ -79,6 +80,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -97,6 +99,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -124,6 +127,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -147,6 +151,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.library.LibraryGridDensity
 import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
 import es.davidadrianrg.atril.core.library.LibraryPrefsRestore
 import es.davidadrianrg.atril.core.ui.DetailFormat
@@ -496,15 +501,14 @@ fun LibraryScreen() {
         }
     }
 
-    // Densidad de la rejilla adaptada al tamaño de ventana: en portátiles
-    // compactos (4" 16:9/4:3) buscamos ~3 columnas en horizontal y 2 en
-    // vertical; en móviles normales subimos el tamaño mínimo de tarjeta.
-    val minCardSize = when {
-        windowInfo.isCompactLandscape -> 96.dp
-        windowInfo.isCompactPortrait -> 120.dp
-        windowInfo.isLandscape -> 110.dp
-        else -> 140.dp
-    }
+    // Densidad de la rejilla adaptada al tamaño de ventana (lógica pura en
+    // core, con test): en portátiles compactos en horizontal una tarjeta algo
+    // más pequeña deja una columna más de carátulas sin volverlas ilegibles.
+    val minCardSize = LibraryGridDensity.minCardSizeDp(
+        isCompactLandscape = windowInfo.isCompactLandscape,
+        isCompactPortrait = windowInfo.isCompactPortrait,
+        isLandscape = windowInfo.isLandscape,
+    ).dp
 
     val isLandscape = windowInfo.isLandscape
 
@@ -549,8 +553,19 @@ fun LibraryScreen() {
     }
 
     // Toolbar unificada: una sola fila en horizontal (portátiles) y hasta dos
-    // en vertical, con alturas reducidas en ventanas compactas.
+    // en vertical, con alturas reducidas en ventanas compactas. En horizontal
+    // compacto la cabecera se aprieta al máximo para regalar altura a la
+    // rejilla (sin perder ningún control).
     val compact = windowInfo.isCompact
+    val compactLandscape = windowInfo.isCompactLandscape
+    val controlHeight = when {
+        compactLandscape -> 44.dp
+        compact -> 50.dp
+        else -> 56.dp
+    }
+    val actionButtonSize = if (compactLandscape) 40.dp else 48.dp
+    val headerHorizontalPadding = if (compactLandscape) 8.dp else 12.dp
+    val gridSpacing = if (compactLandscape) 6.dp else 8.dp
     val fieldShape = RoundedCornerShape(12.dp)
 
     val scope = rememberCoroutineScope()
@@ -593,7 +608,7 @@ fun LibraryScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = headerHorizontalPadding)
                 .nestedScroll(headerState.connection),
         ) {
             // Header colapsable: en pantallas pequeñas recupera ~140dp para
@@ -610,14 +625,17 @@ fun LibraryScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = if (compact) 2.dp else 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(top = if (compactLandscape) 0.dp else if (compact) 2.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExposedDropdownMenuBox(
                     expanded = platformMenuExpanded,
                     onExpandedChange = { platformMenuExpanded = it },
-                    modifier = Modifier.widthIn(min = 128.dp, max = 220.dp),
+                    modifier = Modifier.widthIn(
+                        min = if (compactLandscape) 112.dp else 128.dp,
+                        max = if (compactLandscape) 200.dp else 220.dp,
+                    ),
                 ) {
                     val selectorShape = RoundedCornerShape(50)
                     Surface(
@@ -629,7 +647,7 @@ fun LibraryScreen() {
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                         ),
                         modifier = Modifier
-                            .height(if (compact) 50.dp else 56.dp)
+                            .height(controlHeight)
                             .atrilFocusVisual(
                                 shape = selectorShape,
                                 scale = 1.02f,
@@ -654,7 +672,7 @@ fun LibraryScreen() {
                     ) {
                         Row(
                             modifier = Modifier.padding(
-                                start = if (compact) 12.dp else 14.dp,
+                                start = if (compactLandscape) 10.dp else if (compact) 12.dp else 14.dp,
                                 end = 8.dp,
                             ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -743,7 +761,7 @@ fun LibraryScreen() {
                             else MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
                         .weight(1f)
-                        .height(if (compact) 50.dp else 56.dp)
+                        .height(controlHeight)
                         .atrilFocusVisual(shape = fieldShape, scale = 1.02f),
                 )
 
@@ -751,7 +769,7 @@ fun LibraryScreen() {
                 if (selectedPlatformId != null && missingRoms.isNotEmpty()) {
                     FilledTonalIconButton(
                         onClick = { showBatchDialog = true },
-                        size = if (compact) 50.dp else 56.dp,
+                        size = controlHeight,
                         badge = "${missingRoms.size}",
                     ) {
                         Icon(
@@ -767,31 +785,47 @@ fun LibraryScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(
+                        top = if (compactLandscape) 3.dp else 6.dp,
+                        bottom = if (compactLandscape) 1.dp else 4.dp,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 4.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RomFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = {
-                            selectedFilter = filter
-                            scope.launch { container.settingsRepository.setLibraryFilter(filter.name) }
-                        },
-                        modifier = Modifier.atrilFocusVisual(
-                            shape = RoundedCornerShape(50),
-                            scale = 1.05f,
-                        ),
-                        label = {
-                            Text(
-                                tr(filter.labelKey),
-                                style = if (compact) MaterialTheme.typography.labelSmall
-                                        else MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                    )
+                // Chips de filtro en una sola fila con scroll horizontal si no
+                // caben; en compacto horizontal son algo más bajos para no
+                // restar altura a la rejilla.
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RomFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = {
+                                selectedFilter = filter
+                                scope.launch { container.settingsRepository.setLibraryFilter(filter.name) }
+                            },
+                            modifier = Modifier
+                                .then(if (compactLandscape) Modifier.height(30.dp) else Modifier)
+                                .atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                            label = {
+                                Text(
+                                    tr(filter.labelKey),
+                                    style = if (compact) MaterialTheme.typography.labelSmall
+                                            else MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.size(4.dp))
 
                 val sort by viewModel.sort.collectAsState()
                 val regionFilter by viewModel.regionFilter.collectAsState()
@@ -799,28 +833,39 @@ fun LibraryScreen() {
 
                 // Juego aleatorio de la vista actual
                 if (romsWithStatus.isNotEmpty()) {
-                    IconButton(
+                    CompactIconButton(
                         onClick = { selectedRom = romsWithStatus.random().rom },
+                        size = actionButtonSize,
                         modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
                     ) {
-                        Icon(Icons.Filled.Casino, contentDescription = tr("library.random_game"))
+                        Icon(
+                            Icons.Filled.Casino,
+                            contentDescription = tr("library.random_game"),
+                            modifier = Modifier.size(if (compactLandscape) 20.dp else 24.dp),
+                        )
                     }
                 }
 
                 // Subir juego al servidor
-                IconButton(
+                CompactIconButton(
                     onClick = { showUploadGame = true },
+                    size = actionButtonSize,
                     modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
                 ) {
-                    Icon(Icons.Outlined.Upload, contentDescription = tr("library.upload.title"))
+                    Icon(
+                        Icons.Outlined.Upload,
+                        contentDescription = tr("library.upload.title"),
+                        modifier = Modifier.size(if (compactLandscape) 20.dp else 24.dp),
+                    )
                 }
 
                 // Filtro por región
                 if (availableRegions.isNotEmpty()) {
                     var regionMenu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(
+                        CompactIconButton(
                             onClick = { regionMenu = true },
+                            size = actionButtonSize,
                             modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
                         ) {
                             Icon(
@@ -828,6 +873,7 @@ fun LibraryScreen() {
                                 contentDescription = tr("library.filter_region"),
                                 tint = if (regionFilter != null) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(if (compactLandscape) 20.dp else 24.dp),
                             )
                         }
                         DropdownMenu(expanded = regionMenu, onDismissRequest = { regionMenu = false }) {
@@ -848,8 +894,9 @@ fun LibraryScreen() {
                 // Orden
                 var sortMenu by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(
+                    CompactIconButton(
                         onClick = { sortMenu = true },
+                        size = actionButtonSize,
                         modifier = Modifier.atrilFocusVisual(shape = CircleShape, scale = 1.10f),
                     ) {
                         Icon(
@@ -857,6 +904,7 @@ fun LibraryScreen() {
                             contentDescription = tr("android.library.sort"),
                             tint = if (sort != RomSort.NAME_ASC) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(if (compactLandscape) 20.dp else 24.dp),
                         )
                     }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -985,9 +1033,9 @@ fun LibraryScreen() {
                     columns = GridCells.Adaptive(minSize = minCardSize),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                    contentPadding = PaddingValues(vertical = if (compactLandscape) 4.dp else 8.dp),
                 ) {
                     items(filteredRoms, key = { it.rom.id }) { romStatus ->
                         val cardRequester = cardFocusRequesters.getOrPut(romStatus.rom.id) {
@@ -997,6 +1045,7 @@ fun LibraryScreen() {
                             romWithStatus = romStatus,
                             coverAspectRatio = coverAspectRatio,
                             focusRequester = cardRequester,
+                            dense = compactLandscape,
                             onDownload = { startDownload(romStatus.rom) },
                             onLongPress = { selectedRom = romStatus.rom },
                         )
@@ -1369,12 +1418,32 @@ fun LibraryScreen() {
 }
 
 // ── Game card with long-press ──────────────────────────────────────────
+
+/**
+ * IconButton M3 con área interactiva reducible en ventanas compactas: mantiene
+ * el componente, el foco y la semántica de M3 y solo rebaja el mínimo de 48dp
+ * a [size] (40dp en horizontal compacto, mínimo táctil aceptado en M3).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactIconButton(
+    onClick: () -> Unit,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides size) {
+        IconButton(onClick = onClick, modifier = modifier) { content() }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RomCard(
     romWithStatus: RomWithStatus,
     coverAspectRatio: Float,
     focusRequester: FocusRequester? = null,
+    dense: Boolean = false,
     onDownload: (RomWithStatus) -> Unit,
     onLongPress: (RomWithStatus) -> Unit,
 ) {
@@ -1458,13 +1527,14 @@ private fun RomCard(
         // Título superpuesto en la parte inferior
         Text(
             text = romWithStatus.rom.name,
-            style = MaterialTheme.typography.labelMedium,
+            style = if (dense) MaterialTheme.typography.labelSmall
+                    else MaterialTheme.typography.labelMedium,
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = if (dense) 6.dp else 8.dp, vertical = if (dense) 6.dp else 8.dp),
         )
 
         // Badge de descargado
@@ -1521,7 +1591,7 @@ private fun RomCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
-                    .size(34.dp)
+                    .size(if (dense) 28.dp else 34.dp)
                     .background(
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
                         CircleShape,
@@ -1534,7 +1604,7 @@ private fun RomCard(
                     Icons.Filled.Download,
                     contentDescription = tr("common.download"),
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(if (dense) 18.dp else 20.dp),
                 )
             }
         }

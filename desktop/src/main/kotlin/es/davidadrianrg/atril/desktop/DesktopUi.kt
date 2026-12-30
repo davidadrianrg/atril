@@ -622,7 +622,7 @@ fun LibraryScreen(state: DesktopAppState) {
     val batchScope = rememberCoroutineScope()
     val missingCount = remember(roms, version) { state.missingGames().size }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(12.dp)) {
         // Fila 1: título + selector de plataforma + búsqueda + acciones.
         // Misma cabecera compacta que Android: un solo renglón con el chip
         // de plataforma (se abre como desplegable), el buscador ocupando el
@@ -642,12 +642,12 @@ fun LibraryScreen(state: DesktopAppState) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                     ),
                     modifier = Modifier
-                        .height(56.dp)
+                        .height(48.dp)
                         .desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.02f)
                         .clickable { platMenu = true },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -730,7 +730,7 @@ fun LibraryScreen(state: DesktopAppState) {
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Fila 3: filtros + orden + región + aleatorio
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -804,7 +804,7 @@ fun LibraryScreen(state: DesktopAppState) {
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         val selectedGame by state.selectedGame.collectAsState()
         val g = selectedGame
@@ -839,10 +839,10 @@ fun LibraryScreen(state: DesktopAppState) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(150.dp),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        columns = GridCells.Adaptive(140.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         gridItems(games.take(visibleCount), key = { it.rep.id }) { card ->
