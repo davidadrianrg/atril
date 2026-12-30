@@ -9,6 +9,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -208,6 +209,34 @@ fun InitialFocusEffect(requester: FocusRequester, key: Any?, enabled: Boolean = 
 }
 
 /**
+ * Pide el foco inicial cuando la ventana del diálogo/hoja gana el foco de
+ * verdad. `requestFocus` antes de que la ventana sea el foco de entrada se
+ * pierde en silencio: la ventana aún no recibe teclas y, al ganar el foco,
+ * Compose limpia el foco pedido. Escuchar el cambio de foco de la ventana y
+ * pedirlo en el siguiente frame garantiza que la petición se aplica.
+ */
+@Composable
+fun WindowFocusInitialEffect(requester: FocusRequester, key: Any? = Unit, enabled: Boolean = true) {
+    val view = LocalView.current
+    val currentRequester by rememberUpdatedState(requester)
+    DisposableEffect(view, key, enabled) {
+        if (!enabled) {
+            onDispose { }
+        } else {
+            val request = {
+                view.post { runCatching { currentRequester.requestFocus() } }
+            }
+            val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) request()
+            }
+            view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+            if (view.hasWindowFocus()) request()
+            onDispose { view.viewTreeObserver.removeOnWindowFocusChangeListener(listener) }
+        }
+    }
+}
+
+/**
  * Último control enfocado (registrado por [atrilFocusVisual]) y su ventana,
  * para devolver el foco al elemento que abrió una hoja o un diálogo cuando se
  * cierra.
@@ -377,7 +406,9 @@ private fun StickNavigationEffect(
  *  - D-pad / stick (KEYCODE_DPAD_* y ejes de joystick): mueve el foco (arriba/abajo/izquierda/derecha).
  *  - A (KEYCODE_BUTTON_A) / Enter / DPAD_CENTER: activa el elemento enfocado.
  *  - B (KEYCODE_BUTTON_B) / Esc: vuelve o cierra la hoja/diálogo.
- *  - LB / RB (KEYCODE_BUTTON_L1 / R1): pestaña anterior / siguiente.
+ *  - LB / RB (KEYCODE_BUTTON_L1 / R1): pestaña anterior / siguiente; si el
+ *    contenedor pasa [onPagePrevious]/[onPageNext] (un visor abierto), paginan
+ *    en su lugar sin cambiar la pestaña de debajo.
  *  - Start (KEYCODE_BUTTON_START): abre Ajustes (o vuelve a Estantería si ya estás en Ajustes).
  * Mantener pulsada una dirección (D-pad, stick o hat) repite el movimiento con
  * pausa inicial y aceleración ([GamepadRepeat]).
@@ -388,6 +419,8 @@ fun Modifier.gamepadNavigation(
     onPreviousTab: (() -> Unit)? = null,
     onNextTab: (() -> Unit)? = null,
     onMenu: (() -> Unit)? = null,
+    onPagePrevious: (() -> Unit)? = null,
+    onPageNext: (() -> Unit)? = null,
     directional: Boolean = true,
 ): Modifier {
     val focusManager = LocalFocusManager.current
@@ -400,6 +433,17 @@ fun Modifier.gamepadNavigation(
         .onPreviewKeyEvent { event ->
             val code = event.nativeKeyEvent.keyCode
             val down = event.type == KeyEventType.KeyDown
+            val paging = GamepadPaging.directionFor(code)
+            val pageAction = when (paging) {
+                GamepadPaging.Direction.PREVIOUS -> onPagePrevious
+                GamepadPaging.Direction.NEXT -> onPageNext
+                null -> null
+            }
+            val tabAction = when (paging) {
+                GamepadPaging.Direction.PREVIOUS -> onPreviousTab
+                GamepadPaging.Direction.NEXT -> onNextTab
+                null -> null
+            }
             when {
                 code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE -> {
                     if (down) {
@@ -408,12 +452,14 @@ fun Modifier.gamepadNavigation(
                     }
                     true
                 }
-                code == KeyEvent.KEYCODE_BUTTON_L1 && onPreviousTab != null -> {
-                    if (down) onPreviousTab.invoke()
+                // Con un visor abierto, LB/RB paginan en vez de cambiar la
+                // pestaña que hay debajo.
+                pageAction != null -> {
+                    if (down) pageAction.invoke()
                     true
                 }
-                code == KeyEvent.KEYCODE_BUTTON_R1 && onNextTab != null -> {
-                    if (down) onNextTab.invoke()
+                tabAction != null -> {
+                    if (down) tabAction.invoke()
                     true
                 }
                 (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MENU) &&
