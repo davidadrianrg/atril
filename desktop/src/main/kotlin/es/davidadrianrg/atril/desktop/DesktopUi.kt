@@ -1778,6 +1778,12 @@ fun SettingsScreen(state: DesktopAppState) {
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
+                            // Mismo aviso que en Android: HTTP funciona, pero la API key va en claro.
+                            supportingText = if (serverUrl.value.trim().startsWith("http://", ignoreCase = true)) {
+                                { Text(tr("settings.server.http_warning")) }
+                            } else {
+                                null
+                            },
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
