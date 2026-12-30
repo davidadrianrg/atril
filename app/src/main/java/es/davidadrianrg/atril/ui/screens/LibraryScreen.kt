@@ -124,6 +124,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,6 +165,7 @@ import es.davidadrianrg.atril.ui.focus.AtrilAlertDialog
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
+import es.davidadrianrg.atril.ui.focus.rememberDialogFocusReturn
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
 import es.davidadrianrg.atril.ui.components.FilledTonalIconButton
 import es.davidadrianrg.atril.ui.viewmodel.LibraryEvent
@@ -328,6 +330,7 @@ fun LibraryScreen() {
     val cardFocusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val platformSelectorRequester = remember { FocusRequester() }
     val retryRequester = remember { FocusRequester() }
+    val rootView = LocalView.current
     var initialFocusDone by remember { mutableStateOf(false) }
     var pendingGridFocus by remember { mutableStateOf(false) }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
@@ -348,22 +351,23 @@ fun LibraryScreen() {
     // Reintentar para poder reintentar con el mando sin buscar el botón.
     LaunchedEffect(contentState is LibraryContentState.Error, selectedPlatformId) {
         if (contentState is LibraryContentState.Error && selectedPlatformId != null) {
-            requestFocusWhenReady(retryRequester)
+            requestFocusWhenReady(retryRequester, rootView)
         }
     }
     // Sin plataforma elegida, el foco inicial cae en el selector de plataforma.
     LaunchedEffect(selectedPlatformId) {
         if (selectedPlatformId == null) {
-            requestFocusWhenReady(platformSelectorRequester)
+            requestFocusWhenReady(platformSelectorRequester, rootView)
         }
     }
-    LaunchedEffect(firstRomId, pendingGridFocus) {
+    LaunchedEffect(firstRomId, pendingGridFocus, selectedFilter) {
         if (firstRomId != null && (!initialFocusDone || pendingGridFocus)) {
             if (pendingGridFocus) kotlinx.coroutines.delay(120)
             val requester = cardFocusRequesters.getOrPut(firstRomId) { FocusRequester() }
-            requestFocusWhenReady(requester)
-            initialFocusDone = true
-            pendingGridFocus = false
+            if (requestFocusWhenReady(requester, rootView)) {
+                initialFocusDone = true
+                pendingGridFocus = false
+            }
         }
     }
     // Missing across the WHOLE platform (all server pages), not only the pages
@@ -428,7 +432,7 @@ fun LibraryScreen() {
             restoreFocusRomId != null
         ) {
             val requester = restoreFocusRomId?.let { cardFocusRequesters[it] }
-            if (requester != null) requestFocusWhenReady(requester)
+            if (requester != null) requestFocusWhenReady(requester, rootView)
             restoreFocusRomId = null
         }
     }
@@ -2405,6 +2409,7 @@ private fun ScreenshotViewerDialog(
 ) {
     val pagerState = rememberPagerState(initialPage = initialIndex) { screenshots.size }
     val closeRequester = remember { FocusRequester() }
+    rememberDialogFocusReturn()
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier

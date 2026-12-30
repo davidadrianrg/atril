@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,9 +164,10 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     val focusRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     val emptyActionRequester = remember { FocusRequester() }
     val initialFocusDone = remember { mutableStateOf(false) }
+    val rootView = LocalView.current
     LaunchedEffect(loading, items.isEmpty()) {
         if (!loading && items.isEmpty()) {
-            requestFocusWhenReady(emptyActionRequester)
+            requestFocusWhenReady(emptyActionRequester, rootView)
         }
     }
     var restoreFocusRomId by remember { mutableStateOf<Int?>(null) }
@@ -173,8 +175,9 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
     LaunchedEffect(firstVisibleId) {
         if (!initialFocusDone.value && firstVisibleId != null) {
             val requester = focusRequesters.getOrPut(firstVisibleId) { FocusRequester() }
-            requestFocusWhenReady(requester)
-            initialFocusDone.value = true
+            if (requestFocusWhenReady(requester, rootView)) {
+                initialFocusDone.value = true
+            }
         }
     }
     LaunchedEffect(selectedRomId, pendingDelete, restoreFocusRomId) {
@@ -182,7 +185,7 @@ fun ShelfScreen(onExploreLibrary: () -> Unit = {}) {
             val id = restoreFocusRomId
             val requester = id?.let { focusRequesters[it] }
             if (requester != null) {
-                requestFocusWhenReady(requester)
+                requestFocusWhenReady(requester, rootView)
             }
             restoreFocusRomId = null
         }

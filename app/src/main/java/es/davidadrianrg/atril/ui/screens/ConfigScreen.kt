@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -128,6 +129,7 @@ fun ConfigScreen() {
     var lastOpenedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     val hubFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val backFocusRequester = remember { FocusRequester() }
+    val rootView = LocalView.current
 
     // B/Esc/Back en una subpágina vuelve al hub y recupera el foco en la
     // tarjeta que la abrió; al entrar, el foco inicial cae en la primera
@@ -139,10 +141,10 @@ fun ConfigScreen() {
                 ?: ConfigCategory.entries.firstOrNull { it.androidVisible }?.id
             if (targetId != null) {
                 val requester = hubFocusRequesters.getOrPut(targetId) { FocusRequester() }
-                requestFocusWhenReady(requester)
+                requestFocusWhenReady(requester, rootView)
             }
         } else {
-            requestFocusWhenReady(backFocusRequester)
+            requestFocusWhenReady(backFocusRequester, rootView)
         }
     }
 
