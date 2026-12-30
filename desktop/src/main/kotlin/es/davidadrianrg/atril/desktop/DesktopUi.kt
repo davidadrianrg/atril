@@ -98,7 +98,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
+import es.davidadrianrg.atril.core.download.DownloadFilter
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
+import es.davidadrianrg.atril.core.download.filterDownloads
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.ui.ConfigCategory
@@ -1109,6 +1111,14 @@ fun DownloadsScreen(state: DesktopAppState) {
     val tasks by state.tasks.collectAsState()
     val stats by state.localStats.collectAsState()
     val active = tasks.count { it.active }
+    var downloadFilter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+    val filteredTasks = filterDownloads(
+        tasks,
+        downloadFilter,
+        active = { it.active },
+        failed = { it.status == "error" },
+        completed = { it.status == "done" },
+    )
 
     LaunchedEffect(Unit) { state.refreshLocalStats() }
 
@@ -1148,6 +1158,39 @@ fun DownloadsScreen(state: DesktopAppState) {
 
         DownloadsStorageCard(storage)
 
+        if (tasks.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.ALL,
+                    onClick = { downloadFilter = DownloadFilter.ALL },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.all")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.ACTIVE,
+                    onClick = { downloadFilter = DownloadFilter.ACTIVE },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.active")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.FAILED,
+                    onClick = { downloadFilter = DownloadFilter.FAILED },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.failed")) },
+                )
+                FilterChip(
+                    selected = downloadFilter == DownloadFilter.COMPLETED,
+                    onClick = { downloadFilter = DownloadFilter.COMPLETED },
+                    modifier = Modifier.desktopFocusVisual(shape = RoundedCornerShape(50), scale = 1.05f),
+                    label = { Text(tr("downloads.filter.completed")) },
+                )
+            }
+        }
+
         if (tasks.isEmpty()) {
             EmptyState(
                 icon = AppIcons.Download,
@@ -1166,11 +1209,19 @@ fun DownloadsScreen(state: DesktopAppState) {
                     }
                 },
             )
+        } else if (filteredTasks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    tr("downloads.filter.empty"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val listState = rememberLazyListState()
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(tasks, key = { it.romId }) { t ->
+                    items(filteredTasks, key = { it.romId }) { t ->
                         DownloadCard(t, state)
                     }
                 }
