@@ -742,8 +742,7 @@ fun LibraryScreen() {
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = if (compact) tr("library.search_placeholder")
-                                    else tr("android.library.search_all_placeholder"),
+                            text = tr("library.search_placeholder"),
                             style = if (compact) MaterialTheme.typography.bodySmall
                                     else MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
