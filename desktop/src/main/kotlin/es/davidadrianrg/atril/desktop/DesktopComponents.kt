@@ -245,16 +245,10 @@ fun pickDirectory(title: String, startDir: String?): String? {
     return if (result == JFileChooser.APPROVE_OPTION) chooser.selectedFile.absolutePath else null
 }
 
-/** Formatea bytes como "1,2 GB" / "850 MB" / "120 KB" (paridad con Android). */
+/** Formatea bytes como "1.2 GB" / "850.0 MB" / "120 KB"; "—" para <= 0. */
 fun formatBytes(bytes: Long): String {
     if (bytes <= 0) return "—"
-    val gb = bytes / 1024.0 / 1024.0 / 1024.0
-    val mb = bytes / 1024.0 / 1024.0
-    return when {
-        gb >= 1.0 -> String.format("%.1f GB", gb)
-        mb >= 1.0 -> String.format("%.0f MB", mb)
-        else -> String.format("%.0f KB", bytes / 1024.0)
-    }
+    return es.davidadrianrg.atril.core.ui.Format.formatBytes(bytes)
 }
 
 fun formatSpeed(bps: Long): String = "${formatBytes(bps)}/s"

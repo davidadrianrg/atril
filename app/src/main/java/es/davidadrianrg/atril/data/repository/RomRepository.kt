@@ -352,10 +352,7 @@ class RomRepository(
             val stat = android.os.StatFs(targetDir.absolutePath)
             if (stat.availableBytes < size) {
                 val missing = size - stat.availableBytes
-                val mb = missing / 1_000_000.0
-                val gb = mb / 1000.0
-                val human = if (gb >= 1.0) String.format(java.util.Locale.US, "%.1f GB", gb)
-                    else String.format(java.util.Locale.US, "%.0f MB", mb)
+                val human = es.davidadrianrg.atril.core.ui.Format.formatBytes(missing)
                 return@withContext MoveResult.Error(tr("android.repository.move_no_space", human))
             }
 

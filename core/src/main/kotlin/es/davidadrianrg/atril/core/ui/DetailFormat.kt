@@ -10,17 +10,10 @@ import java.util.Locale
  */
 object DetailFormat {
 
-    /** "—" for unknown/empty sizes, otherwise a compact human size ("1,2 GB"). */
+    /** "—" for unknown/empty sizes, otherwise the canonical size ("1.5 GB"). */
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "—"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        var size = bytes.toDouble()
-        var unit = 0
-        while (size >= 1024.0 && unit < units.lastIndex) {
-            size /= 1024.0
-            unit++
-        }
-        return if (unit == 0) "${bytes}B" else String.format(Locale.US, "%.1f %s", size, units[unit])
+        return Format.formatBytes(bytes)
     }
 
     /** Short date/time label ("23 dic 00:15") used for backups and sync entries. */

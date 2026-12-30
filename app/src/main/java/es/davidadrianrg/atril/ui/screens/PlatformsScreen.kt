@@ -72,6 +72,7 @@ import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.core.platform.PlatformNaming
+import es.davidadrianrg.atril.core.ui.Format
 import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
@@ -332,7 +333,7 @@ fun PlatformsScreen() {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                formatStatsBytes(stats.totalBytes),
+                                Format.formatBytes(stats.totalBytes),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -365,7 +366,7 @@ fun PlatformsScreen() {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
+                                        "${p.romCount} · ${Format.formatBytes(p.totalBytes)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -415,7 +416,7 @@ fun PlatformsScreen() {
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    "${stats.totalRoms} ROMs · ${formatStatsBytes(stats.totalBytes)}",
+                                    "${stats.totalRoms} ROMs · ${Format.formatBytes(stats.totalBytes)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -441,7 +442,7 @@ fun PlatformsScreen() {
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         Text(
-                                            "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
+                                            "${p.romCount} · ${Format.formatBytes(p.totalBytes)}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -621,7 +622,7 @@ private fun PlatformCard(
                         )
                         if (localStat != null && localStat.totalBytes > 0) {
                             Text(
-                                formatStatsBytes(localStat.totalBytes),
+                                Format.formatBytes(localStat.totalBytes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1061,13 +1062,4 @@ private fun ChangeDownloadFolderDialog(
 internal fun localStatFor(stats: LibraryStats?, slug: String): PlatformStat? =
     stats?.byPlatform?.firstOrNull { it.platformSlug == slug }
 
-/** 1_500_000_000 → "1.4 GB" para la tarjeta de estadísticas. */
-private fun formatStatsBytes(bytes: Long): String {
-    val gb = bytes / 1_000_000_000.0
-    val mb = bytes / 1_000_000.0
-    return when {
-        gb >= 1 -> String.format(java.util.Locale.getDefault(), "%.1f GB", gb)
-        mb >= 1 -> String.format(java.util.Locale.getDefault(), "%.0f MB", mb)
-        else -> "${bytes / 1000} KB"
-    }
-}
+

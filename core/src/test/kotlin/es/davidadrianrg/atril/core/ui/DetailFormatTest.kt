@@ -10,8 +10,8 @@ class DetailFormatTest {
     fun `bytes are formatted compactly and unknown sizes show a dash`() {
         assertEquals("—", DetailFormat.formatBytes(0))
         assertEquals("—", DetailFormat.formatBytes(-5))
-        assertEquals("512B", DetailFormat.formatBytes(512))
-        assertEquals("1.5 KB", DetailFormat.formatBytes(1536))
+        assertEquals("512 B", DetailFormat.formatBytes(512))
+        assertEquals("2 KB", DetailFormat.formatBytes(1536))
         assertEquals("2.0 MB", DetailFormat.formatBytes(2L * 1024 * 1024))
         assertEquals("1.5 GB", DetailFormat.formatBytes((1.5 * 1024 * 1024 * 1024).toLong()))
     }
