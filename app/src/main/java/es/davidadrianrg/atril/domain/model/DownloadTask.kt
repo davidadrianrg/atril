@@ -1,6 +1,7 @@
 package es.davidadrianrg.atril.domain.model
 
 import es.davidadrianrg.atril.core.download.formatEtaFor
+import es.davidadrianrg.atril.core.ui.Format
 
 /**
  * Represents a download task in the WorkManager queue.
@@ -56,15 +57,5 @@ data class DownloadTask(
         }
 }
 
-/** Formatea bytes de forma legible (KB/MB/GB). */
-fun formatBytesForUi(bytes: Long): String {
-    val kb = bytes / 1024.0
-    val mb = kb / 1024.0
-    val gb = mb / 1024.0
-    return when {
-        gb >= 1.0 -> String.format(java.util.Locale.US, "%.1f GB", gb)
-        mb >= 1.0 -> String.format(java.util.Locale.US, "%.1f MB", mb)
-        kb >= 1.0 -> String.format(java.util.Locale.US, "%.0f KB", kb)
-        else -> "$bytes B"
-    }
-}
+/** Formatea bytes de forma legible (KB/MB/GB) con el formato canónico de :core. */
+fun formatBytesForUi(bytes: Long): String = Format.formatBytes(bytes)
