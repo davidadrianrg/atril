@@ -48,6 +48,7 @@ import es.davidadrianrg.atril.ui.components.rememberWindowInfo
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
+import es.davidadrianrg.atril.ui.focus.rememberDialogFocusReturn
 
 /** Siempre negro sobre blanco con zona de silencio, sea cual sea el tema. */
 @Composable
@@ -76,6 +77,7 @@ fun QrLoginDialog(
 ) {
     val context = LocalContext.current
     val cancelRequester = remember { FocusRequester() }
+    rememberDialogFocusReturn()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier

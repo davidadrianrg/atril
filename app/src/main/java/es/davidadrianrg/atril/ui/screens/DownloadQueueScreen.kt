@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +99,7 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
     val firstTask = downloads.firstOrNull()
     val initialFocusRequester = remember { FocusRequester() }
     val emptyActionRequester = remember { FocusRequester() }
+    val rootView = LocalView.current
     val firstCardHasAction = firstTask?.let { it.isRunning || it.isQueued || it.isFailed } == true
     InitialFocusEffect(
         initialFocusRequester,
@@ -106,7 +108,7 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
     )
     LaunchedEffect(downloads.isEmpty()) {
         if (downloads.isEmpty()) {
-            requestFocusWhenReady(emptyActionRequester)
+            requestFocusWhenReady(emptyActionRequester, rootView)
         }
     }
 

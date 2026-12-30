@@ -73,6 +73,7 @@ import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
+import es.davidadrianrg.atril.ui.focus.rememberDialogFocusReturn
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
 import es.davidadrianrg.atril.ui.viewmodel.LibraryStats
 import es.davidadrianrg.atril.ui.viewmodel.PlatformStat
@@ -379,42 +380,48 @@ fun PlatformsScreen() {
                         onDismissRequest = { showAllPlatforms = false },
                         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                            Text(
-                                tr("android.platforms.local_roms_by_platform"),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                "${stats.totalRoms} ROMs · ${formatStatsBytes(stats.totalBytes)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(
-                                start = 24.dp,
-                                end = 24.dp,
-                                bottom = 24.dp,
-                            ),
+                        rememberDialogFocusReturn()
+                        Column(
+                            modifier = Modifier
+                                .gamepadNavigation(onBack = { showAllPlatforms = false }),
                         ) {
-                            items(stats.byPlatform, key = { it.platformSlug }) { p ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        p.platformSlug,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    Text(
-                                        "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                            Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                                Text(
+                                    tr("android.platforms.local_roms_by_platform"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    "${stats.totalRoms} ROMs · ${formatStatsBytes(stats.totalBytes)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(
+                                    start = 24.dp,
+                                    end = 24.dp,
+                                    bottom = 24.dp,
+                                ),
+                            ) {
+                                items(stats.byPlatform, key = { it.platformSlug }) { p ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            p.platformSlug,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        Text(
+                                            "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
