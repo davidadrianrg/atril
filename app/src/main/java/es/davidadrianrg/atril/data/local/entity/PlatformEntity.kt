@@ -28,4 +28,10 @@ data class PlatformEntity(
      * "internal" = memoria interna, "sd" = tarjeta SD.
      */
     val downloadStorage: String? = null,
+    /**
+     * Override de la subcarpeta dentro del root de ROMs donde se descarga esta
+     * plataforma. Null = usar la carpeta ES-DE/Jump por defecto
+     * (`PlatformNaming.esdeFolder`). Saneada en minúsculas y sin separadores.
+     */
+    val downloadFolderOverride: String? = null,
 )

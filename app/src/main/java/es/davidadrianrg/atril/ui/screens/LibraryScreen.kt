@@ -595,6 +595,7 @@ fun LibraryScreen() {
     val headerState = es.davidadrianrg.atril.ui.components.rememberCollapsingHeaderState()
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
@@ -693,8 +694,12 @@ fun LibraryScreen() {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = platforms.find { it.id == selectedPlatformId }?.name
-                                    ?: tr("android.library.select_platform"),
+                                text = platforms.find { it.id == selectedPlatformId }?.let {
+                                    es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(
+                                        it.slug,
+                                        it.name,
+                                    )
+                                } ?: tr("android.library.select_platform"),
                                 style = if (compact) MaterialTheme.typography.labelMedium
                                         else MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
@@ -719,7 +724,11 @@ fun LibraryScreen() {
                     ) {
                         platforms.forEach { platform ->
                             DropdownMenuItem(
-                                text = { Text("${platform.name} (${platform.romCount})") },
+                                text = {
+                                    Text(
+                                        "${es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(platform.slug, platform.name)} (${platform.romCount})",
+                                    )
+                                },
                                 modifier = Modifier.atrilFocusVisual(
                                     shape = RoundedCornerShape(10.dp),
                                     scale = 1.02f,
@@ -742,8 +751,7 @@ fun LibraryScreen() {
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = if (compact) tr("library.search_placeholder")
-                                    else tr("android.library.search_all_placeholder"),
+                            text = tr("library.search_placeholder"),
                             style = if (compact) MaterialTheme.typography.bodySmall
                                     else MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
@@ -1190,7 +1198,9 @@ fun LibraryScreen() {
     }
 
     if (showBatchDialog && missingRoms.isNotEmpty()) {
-        val platformName = platforms.find { it.id == selectedPlatformId }?.name
+        val platformName = platforms.find { it.id == selectedPlatformId }?.let {
+            es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(it.slug, it.name)
+        }
             ?: tr("android.library.platform_fallback")
         AtrilAlertDialog(
             onDismissRequest = { showBatchDialog = false },

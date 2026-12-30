@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -67,14 +68,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidadrianrg.atril.AtrilApplication
+import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.PlatformSearch
+import es.davidadrianrg.atril.core.platform.PlatformNaming
+import es.davidadrianrg.atril.core.ui.Format
 import es.davidadrianrg.atril.domain.model.Platform
 import es.davidadrianrg.atril.ui.focus.InitialFocusEffect
 import es.davidadrianrg.atril.ui.focus.atrilFocusVisual
 import es.davidadrianrg.atril.ui.focus.gamepadNavigation
 import es.davidadrianrg.atril.ui.focus.rememberDialogFocusReturn
 import es.davidadrianrg.atril.ui.focus.requestFocusWhenReady
+import es.davidadrianrg.atril.ui.viewmodel.DownloadFolderChangeResult
 import es.davidadrianrg.atril.ui.viewmodel.LibraryStats
 import es.davidadrianrg.atril.ui.viewmodel.PlatformStat
 import es.davidadrianrg.atril.ui.viewmodel.PlatformsViewModel
@@ -94,7 +99,13 @@ fun PlatformsScreen() {
     val platforms by viewModel.platforms.collectAsState()
     var platformQuery by remember { mutableStateOf("") }
     val visiblePlatforms = remember(platforms, platformQuery) {
-        PlatformSearch.filter(platforms, platformQuery, { it.name }, { it.slug })
+        PlatformSearch.filter(
+            items = platforms,
+            query = platformQuery,
+            name = { PlatformNaming.esdeDisplayName(it.slug, it.name) },
+            slug = { it.slug },
+            aliases = { listOf(it.name) },
+        )
     }
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -118,6 +129,18 @@ fun PlatformsScreen() {
     // función está activada en Configuración.
     val saveSyncEnabled by container.settingsRepository.saveSyncEnabled.collectAsState(initial = false)
     val esdeExportEnabled by container.settingsRepository.esdeExportEnabled.collectAsState(initial = false)
+    val romsRootPaths = remember(
+        settings.romsRootPath,
+        settings.secondaryRomsPath,
+        settings.dualRomsPathsEnabled,
+    ) {
+        buildList {
+            if (settings.romsRootPath.isNotBlank()) add(settings.romsRootPath)
+            if (settings.dualRomsPathsEnabled && settings.secondaryRomsPath.isNotBlank()) {
+                add(settings.secondaryRomsPath)
+            }
+        }
+    }
 
     LaunchedEffect(settings.isConfigured) {
         if (settings.isConfigured && platforms.isEmpty()) {
@@ -126,10 +149,12 @@ fun PlatformsScreen() {
     }
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         topBar = {
             TopAppBar(
                 title = { Text(tr("nav.platforms")) },
                 modifier = Modifier.height(if (compact) 48.dp else 64.dp),
+                windowInsets = es.davidadrianrg.atril.ui.navigation.screenTopAppBarWindowInsets(),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -308,7 +333,7 @@ fun PlatformsScreen() {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                formatStatsBytes(stats.totalBytes),
+                                Format.formatBytes(stats.totalBytes),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -341,7 +366,7 @@ fun PlatformsScreen() {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
+                                        "${p.romCount} · ${Format.formatBytes(p.totalBytes)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -391,7 +416,7 @@ fun PlatformsScreen() {
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    "${stats.totalRoms} ROMs · ${formatStatsBytes(stats.totalBytes)}",
+                                    "${stats.totalRoms} ROMs · ${Format.formatBytes(stats.totalBytes)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -417,7 +442,7 @@ fun PlatformsScreen() {
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         Text(
-                                            "${p.romCount} · ${formatStatsBytes(p.totalBytes)}",
+                                            "${p.romCount} · ${Format.formatBytes(p.totalBytes)}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -478,6 +503,10 @@ fun PlatformsScreen() {
                         onDownloadStorageChange = { id, storage ->
                             viewModel.updatePlatformDownloadStorage(id, storage)
                         },
+                        onDownloadFolderChange = { p, rawFolder, callback ->
+                            viewModel.updatePlatformDownloadFolder(p, rawFolder, romsRootPaths, callback)
+                        },
+                        romsRootPaths = romsRootPaths,
                         localStat = localStatFor(libraryStats, platform.slug),
                     )
                 }
@@ -501,9 +530,20 @@ private fun PlatformCard(
     onEmulatorChange: (Int, String?) -> Unit,
     onSavesPathChange: (Int, String?) -> Unit,
     onDownloadStorageChange: (Int, es.davidadrianrg.atril.domain.model.PlatformDownloadStorage) -> Unit,
+    onDownloadFolderChange: (Platform, String?, (DownloadFolderChangeResult) -> Unit) -> Unit,
+    romsRootPaths: List<String>,
     localStat: PlatformStat? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showFolderDialog by remember { mutableStateOf(false) }
+    val effectiveFolder = remember(platform.slug, platform.name, platform.downloadFolderOverride, romsRootPaths) {
+        PathMapper.getPlatformDir(
+            romsRootPaths.firstOrNull() ?: "",
+            platform.slug,
+            platform.downloadFolderOverride,
+            platform.name,
+        ).name
+    }
     val availableEmulators = remember(platform.slug) {
         es.davidadrianrg.atril.core.sync.platform.SaveHandlerRegistry.getAvailableEmulators(platform.slug)
     }
@@ -561,7 +601,7 @@ private fun PlatformCard(
                     Spacer(modifier = Modifier.size(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            platform.name,
+                            PlatformNaming.esdeDisplayName(platform.slug, platform.name),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -582,12 +622,44 @@ private fun PlatformCard(
                         )
                         if (localStat != null && localStat.totalBytes > 0) {
                             Text(
-                                formatStatsBytes(localStat.totalBytes),
+                                Format.formatBytes(localStat.totalBytes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(
+                                tr("android.platforms.folder_label", effectiveFolder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            TextButton(
+                                onClick = { showFolderDialog = true },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text(
+                                    tr("android.platforms.folder_change"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
                         }
                     }
                 }
@@ -881,19 +953,113 @@ private fun PlatformCard(
             }
         }
     }
+
+    if (showFolderDialog) {
+        ChangeDownloadFolderDialog(
+            platform = platform,
+            romsRootPaths = romsRootPaths,
+            onDownloadFolderChange = onDownloadFolderChange,
+            onDismiss = { showFolderDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ChangeDownloadFolderDialog(
+    platform: Platform,
+    romsRootPaths: List<String>,
+    onDownloadFolderChange: (Platform, String?, (DownloadFolderChangeResult) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaultFolder = remember(platform.slug, platform.name) {
+        PlatformNaming.esdeFolder(platform.slug, platform.name)
+    }
+    var folderText by remember(platform.id, platform.downloadFolderOverride) {
+        mutableStateOf(platform.downloadFolderOverride ?: defaultFolder)
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun submit(raw: String?) {
+        if (busy) return
+        busy = true
+        error = null
+        onDownloadFolderChange(platform, raw) { result ->
+            busy = false
+            when (result) {
+                DownloadFolderChangeResult.Saved -> onDismiss()
+                is DownloadFolderChangeResult.Error -> error = result.message
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(tr("android.platforms.folder_dialog_title")) },
+        text = {
+            Column {
+                Text(
+                    tr("android.platforms.folder_dialog_description", defaultFolder),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = folderText,
+                    onValueChange = {
+                        folderText = it
+                        error = null
+                    },
+                    label = { Text(tr("android.platforms.folder_field")) },
+                    singleLine = true,
+                    enabled = !busy,
+                    isError = error != null,
+                    supportingText = {
+                        Text(
+                            error ?: tr("android.platforms.folder_label", defaultFolder),
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { submit(folderText) },
+                enabled = !busy,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(tr("common.save"))
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = { submit(null) },
+                    enabled = !busy,
+                ) {
+                    Text(tr("android.platforms.folder_reset"))
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !busy,
+                ) {
+                    Text(tr("common.cancel"))
+                }
+            }
+        },
+    )
 }
 
 /** Devuelve el stat local de una plataforma, o null si no hay descargas suyas. */
 internal fun localStatFor(stats: LibraryStats?, slug: String): PlatformStat? =
     stats?.byPlatform?.firstOrNull { it.platformSlug == slug }
 
-/** 1_500_000_000 → "1.4 GB" para la tarjeta de estadísticas. */
-private fun formatStatsBytes(bytes: Long): String {
-    val gb = bytes / 1_000_000_000.0
-    val mb = bytes / 1_000_000.0
-    return when {
-        gb >= 1 -> String.format(java.util.Locale.getDefault(), "%.1f GB", gb)
-        mb >= 1 -> String.format(java.util.Locale.getDefault(), "%.0f MB", mb)
-        else -> "${bytes / 1000} KB"
-    }
-}
+

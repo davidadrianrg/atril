@@ -26,6 +26,7 @@ import es.davidadrianrg.atril.core.download.DownloadHashes
 import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.download.extractZipStreamToDir
 import es.davidadrianrg.atril.core.download.streamBodyToDisk
+import es.davidadrianrg.atril.core.ui.Format
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
@@ -35,7 +36,6 @@ import okhttp3.ResponseBody
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 
 /**
  * WorkManager CoroutineWorker that downloads a single ROM from the RomM server.
@@ -96,15 +96,31 @@ class DownloadWorker(
 
         if (apiKey.isEmpty()) return@withContext Result.failure()
 
+        // Override de carpeta de descarga por plataforma (null = ES-DE por defecto).
+        // Si la plataforma no está en Room se usa el comportamiento por defecto.
+        val platformEntity = runCatching {
+            AtrilDatabase.getDatabase(applicationContext)
+                .platformDao()
+                .getPlatformById(platformId)
+        }.getOrNull()
+        val folderOverride = platformEntity?.downloadFolderOverride
+        val rommName = platformEntity?.name
+
         // Ensure target platform directory exists
-        PathMapper.ensurePlatformDir(romsRootPath, platformSlug)
+        PathMapper.ensurePlatformDir(romsRootPath, platformSlug, folderOverride, rommName)
 
         // ── Space check: fail fast if the target volume can't hold the ROM ──
         // The API doesn't expose file size upfront for all endpoints, so we
         // estimate from the Content-Length of a HEAD-ish first response below.
         // Here we only guard the resume case: if a partial already occupies
         // more than the free space, abort before wasting bytes.
-        val targetFileForSpace = PathMapper.getRomFile(romsRootPath, platformSlug, fileName)
+        val targetFileForSpace = PathMapper.getRomFile(
+            romsRootPath,
+            platformSlug,
+            fileName,
+            folderOverride,
+            rommName,
+        )
         val spaceCheck = hasEnoughSpace(targetFileForSpace.parentFile, neededBytes = -1L)
         if (spaceCheck == SpaceCheck.NO_STORAGE) {
             return@withContext Result.failure(workDataOf(
@@ -138,6 +154,8 @@ class DownloadWorker(
                 performDownload(
                     apiService, romsRootPath, fileName, romId, romName, platformSlug,
                     expectedHash = inputData.getString(KEY_FILE_HASH),
+                    folderOverride = folderOverride,
+                    rommName = rommName,
                 )
             }
         } catch (e: HttpException) {
@@ -229,8 +247,16 @@ class DownloadWorker(
         romName: String,
         platformSlug: String,
         expectedHash: String? = null,
+        folderOverride: String? = null,
+        rommName: String? = null,
     ): Result {
-        val targetFile = PathMapper.getRomFile(romsRootPath, platformSlug, fileName)
+        val targetFile = PathMapper.getRomFile(
+            romsRootPath,
+            platformSlug,
+            fileName,
+            folderOverride,
+            rommName,
+        )
 
         // Offset de reanudación: tamaño del parcial si existe y es plausible
         val partialBytes = if (targetFile.exists()) targetFile.length() else 0L
@@ -252,11 +278,11 @@ class DownloadWorker(
                             KEY_ROM_NAME to romName,
                             KEY_FILE_NAME to fileName,
                             KEY_PLATFORM_SLUG to platformSlug,
-                            KEY_ERROR_MESSAGE to tr("android.downloads.error_insufficient_space", formatBytes(missing)),
+                            KEY_ERROR_MESSAGE to tr("android.downloads.error_insufficient_space", Format.formatBytes(missing)),
                         ))
                     }
                     SpaceCheck.LOW_SPACE -> {
-                        Log.w(TAG, "Low storage downloading '$romName' (needs ${formatBytes(missing)}) — proceeding")
+                        Log.w(TAG, "Low storage downloading '$romName' (needs ${Format.formatBytes(missing)}) — proceeding")
                     }
                     SpaceCheck.OK -> {}
                 }
@@ -284,7 +310,10 @@ class DownloadWorker(
                 contentLength <= 0L && response.code() == 200 -> {
                     // mod_zip: Content-Length = -1, stream comprimido al vuelo
                     reportProgress(0, true, romId, romName, fileName, platformSlug)
-                    extractZipStreamToDir(response.body()!!, PathMapper.getPlatformDir(romsRootPath, platformSlug))
+                    extractZipStreamToDir(
+                        response.body()!!,
+                        PathMapper.getPlatformDir(romsRootPath, platformSlug, folderOverride, rommName),
+                    )
                     wasZipStream = true
                 }
                 else -> {
@@ -467,9 +496,9 @@ class DownloadWorker(
     ): ForegroundInfo {
         val detail = buildString {
             if (totalBytes > 0L) {
-                append(formatBytes(downloadedBytes))
+                append(Format.formatBytes(downloadedBytes))
                 append(" / ")
-                append(formatBytes(totalBytes))
+                append(Format.formatBytes(totalBytes))
                 if (speedBps > 0L) {
                     append(" · ")
                     append(formatSpeed(speedBps))
@@ -512,22 +541,9 @@ class DownloadWorker(
      */
     private fun notificationIdFor(romId: Int): Int = NOTIFICATION_ID_BASE + romId
 
-    /** 1536 B → "1.5 KB"; 5 GB ROMs → "4.7 GB" */
-    private fun formatBytes(bytes: Long): String {
-        val kb = bytes / 1024.0
-        val mb = kb / 1024.0
-        val gb = mb / 1024.0
-        return when {
-            gb >= 1.0 -> String.format(Locale.US, "%.1f GB", gb)
-            mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
-            kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
-            else -> "$bytes B"
-        }
-    }
-
     /** 1_500_000 B/s → "1.4 MB/s" */
     private fun formatSpeed(bytesPerSecond: Long): String {
-        return formatBytes(bytesPerSecond) + "/s"
+        return Format.formatBytes(bytesPerSecond) + "/s"
     }
 
     // ── Disk space check ────────────────────────────────────────────────

@@ -127,8 +127,10 @@ fun DownloadQueueScreen(onExploreLibrary: () -> Unit = {}) {
     }
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = es.davidadrianrg.atril.ui.navigation.screenTopAppBarWindowInsets(),
                 title = {
                     Column {
                         Text(tr("android.downloads.queue_title"))

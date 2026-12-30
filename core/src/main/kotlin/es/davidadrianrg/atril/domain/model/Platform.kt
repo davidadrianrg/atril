@@ -40,4 +40,6 @@ data class Platform(
     val measuredAspectRatio: Float? = null,
     /** Destino de descarga por defecto (solo aplica con modo dos rutas activo). */
     val downloadStorage: PlatformDownloadStorage? = null,
+    /** Override de la subcarpeta de descarga dentro del root de ROMs. Null = ES-DE por defecto. */
+    val downloadFolderOverride: String? = null,
 )
