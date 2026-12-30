@@ -32,6 +32,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -150,13 +151,18 @@ fun AtrilApp() {
                 }
             },
         ) { innerPadding ->
-            AppNavHost(
-                navController = navController,
-                needsOnboarding = needsOnboarding,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
+            // Este Scaffold ya aplica los insets del sistema en innerPadding:
+            // las pantallas interiores no deben volver a aplicarlos (doble
+            // inset de la barra de estado).
+            CompositionLocalProvider(LocalShellAppliesSystemBarInsets provides true) {
+                AppNavHost(
+                    navController = navController,
+                    needsOnboarding = needsOnboarding,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+            }
         }
     }
 }

@@ -197,8 +197,10 @@ fun ConfigScreen() {
     }
 
     Scaffold(
+        contentWindowInsets = es.davidadrianrg.atril.ui.navigation.screenContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = es.davidadrianrg.atril.ui.navigation.screenTopAppBarWindowInsets(),
                 title = {
                     Text(
                         currentCategory?.let { tr(it.titleKey) } ?: tr("nav.config"),
