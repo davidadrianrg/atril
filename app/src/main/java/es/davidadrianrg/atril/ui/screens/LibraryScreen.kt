@@ -10,7 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -75,11 +78,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -95,7 +100,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ripple
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
@@ -126,6 +133,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -796,21 +804,22 @@ fun LibraryScreen() {
                         top = if (compactLandscape) 3.dp else 6.dp,
                         bottom = if (compactLandscape) 1.dp else 4.dp,
                     ),
-                horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 4.dp else 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Chips de filtro en una sola fila con scroll horizontal si no
-                // caben; en compacto horizontal son algo más bajos para no
-                // restar altura a la rejilla.
+                // Chips de filtro en una sola fila con scroll horizontal como
+                // último recurso (pantallas muy estrechas o texto muy
+                // ampliado). Con el chip compacto los tres filtros caben
+                // enteros en un móvil de 411 dp junto a las acciones.
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RomFilter.entries.forEach { filter ->
-                        FilterChip(
+                        CompactFilterChip(
                             selected = selectedFilter == filter,
                             onClick = {
                                 selectedFilter = filter
@@ -822,17 +831,17 @@ fun LibraryScreen() {
                                     shape = RoundedCornerShape(50),
                                     scale = 1.05f,
                                 ),
-                            label = {
-                                Text(
-                                    tr(filter.labelKey),
-                                    style = if (compact) MaterialTheme.typography.labelSmall
-                                            else MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
+                        ) {
+                            Text(
+                                tr(filter.labelKey),
+                                style = if (compact) MaterialTheme.typography.labelSmall
+                                        else MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.size(4.dp))
 
                 val sort by viewModel.sort.collectAsState()
                 val regionFilter by viewModel.regionFilter.collectAsState()
@@ -1441,6 +1450,57 @@ private fun CompactIconButton(
 ) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides size) {
         IconButton(onClick = onClick, modifier = modifier) { content() }
+    }
+}
+
+/**
+ * FilterChip de Material 3 en versión compacta: mismos roles de color
+ * (secondaryContainer/onSecondaryContainer seleccionado, onSurfaceVariant
+ * sin seleccionar y borde `outline` de 1 dp), misma semántica de selección
+ * (Role.Checkbox, estado `selected`), ripple y área táctil mínima de 48 dp,
+ * pero con 6 dp de relleno lateral en vez de los 16 dp del FilterChip
+ * estándar. Así los tres filtros de la Biblioteca caben enteros en una fila
+ * de móvil (411 dp) junto a aleatorio, subir y orden, con margen de sobra
+ * antes del borde del contenedor con scroll.
+ */
+@Composable
+private fun CompactFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
+    val border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected)
+    val containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+    else Color.Transparent
+    val labelColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 32.dp)
+            .clip(shape)
+            .background(color = containerColor, shape = shape)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.Checkbox,
+                interactionSource = interactionSource,
+                indication = ripple(),
+            )
+            .border(border, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides labelColor) {
+            Box(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                label()
+            }
+        }
     }
 }
 
