@@ -1788,7 +1788,10 @@ internal fun RomDetailSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = rom.platformSlug.uppercase(),
+                    text = es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(
+                        rom.platformSlug,
+                        null,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

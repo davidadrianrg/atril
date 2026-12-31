@@ -108,6 +108,11 @@ fun PlatformsScreen() {
         )
     }
     val isLoading by viewModel.isLoading.collectAsState()
+    // El desglose de estadísticas (`PlatformStat`) solo trae el slug; se
+    // resuelve el nombre visible ES-DE con el `name` de RomM de la lista.
+    val platformDisplayNames = remember(platforms) {
+        platforms.associate { it.slug to PlatformNaming.esdeDisplayName(it.slug, it.name) }
+    }
     val error by viewModel.error.collectAsState()
     val libraryStats by viewModel.libraryStats.collectAsState()
     val settings by container.settingsRepository.settings.collectAsState(
@@ -361,7 +366,8 @@ fun PlatformsScreen() {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        p.platformSlug,
+                                        platformDisplayNames[p.platformSlug]
+                                            ?: PlatformNaming.esdeDisplayName(p.platformSlug, null),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -438,7 +444,8 @@ fun PlatformsScreen() {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            p.platformSlug,
+                                            platformDisplayNames[p.platformSlug]
+                                                ?: PlatformNaming.esdeDisplayName(p.platformSlug, null),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         Text(
@@ -609,7 +616,7 @@ private fun PlatformCard(
                         )
                         val localRomCount = localStat?.romCount ?: 0
                         Text(
-                            "${platform.slug} • ${platform.romCount} ROMs • $currentEmulator" +
+                            "${PlatformNaming.esdeDisplayName(platform.slug, platform.name)} • ${platform.romCount} ROMs • $currentEmulator" +
                                 if (localRomCount > 0) {
                                     " • " + tr("platforms.card.local_count", localRomCount)
                                 } else {
