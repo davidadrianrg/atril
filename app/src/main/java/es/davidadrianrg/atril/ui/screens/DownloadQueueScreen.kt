@@ -68,6 +68,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.DownloadFilter
 import es.davidadrianrg.atril.core.download.filterDownloads
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.domain.model.DownloadTask
 import es.davidadrianrg.atril.domain.model.formatBytesForUi
@@ -446,7 +447,7 @@ private fun DownloadCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${task.platformSlug.uppercase()} • ${task.fileName}",
+                    text = "${PlatformNaming.esdeDisplayName(task.platformSlug, null)} • ${task.fileName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
