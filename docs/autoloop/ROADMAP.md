@@ -1,7 +1,7 @@
 # Autoloop Atril — Roadmap
 
 Definido con David el 28-dic-2026. Este fichero es la fuente de verdad del
-**ideador** del bucle de automejora de Atril (repo `atril`, tablero `romm-sync`).
+**ideador** del bucle de automejora de Atril (repo `atril`, tablero `atril`).
 
 ## Prioridades (en orden)
 

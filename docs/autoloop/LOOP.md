@@ -9,7 +9,7 @@ salvo el digest y el NO-GO del roadmap.
 | Pieza | Dónde | Qué hace |
 |---|---|---|
 | Ideador | cron Hermes `Autoloop ideador Atril` (cada 2 h) | Lee este repo + tablero, crea 1–3 tarjetas nuevas en cadena |
-| Cola | `hermes kanban --board romm-sync` | Fuente de verdad; la cadena serializa el repo |
+| Cola | `hermes kanban --board atril` | Fuente de verdad; la cadena serializa el repo |
 | Ejecutor | worker `dedalo` | Implementa en worktree, tests, commit en rama, evidencia |
 | Revisor | worker `argos` / revisión visual | Revisión de código + capturas del emulador con rúbrica binaria |
 | Gobernador | cron `~/.hermes/scripts/autoloop_governor.py` (cada 30 min) | Cap diario, pausa tras 3 rechazos, estado en `~/.hermes/autoloop/atril/` |
