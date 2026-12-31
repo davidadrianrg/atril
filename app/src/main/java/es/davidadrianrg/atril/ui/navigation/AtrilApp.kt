@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -27,9 +33,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -129,7 +137,12 @@ fun AtrilApp() {
     // que consumía la bottom bar: todo el alto de pantalla para el contenido.
     if (windowInfo.isLandscape && !needsOnboarding) {
         Row(modifier = appModifier) {
-            AppNavRail(currentDestination, navItems, activeDownloads) { route ->
+            AppNavRail(
+                currentDestination = currentDestination,
+                navItems = navItems,
+                activeDownloads = activeDownloads,
+                compact = windowInfo.screenHeightDp < CompactRailHeightDp,
+            ) { route ->
                 navigateTo(route, navController)
             }
             AppNavHost(
@@ -167,13 +180,25 @@ fun AtrilApp() {
     }
 }
 
+/**
+ * Altura (dp) por debajo de la cual el rail se compacta. En un móvil girado a
+ * horizontal (~411 dp de alto) la cabecera con logo grande y nombre no deja
+ * sitio para los 5 ítems y el último («Ajustes») queda cortado por el borde.
+ */
+private const val CompactRailHeightDp = 480
+
 @Composable
 private fun AppNavRail(
     currentDestination: NavDestination?,
     navItems: List<Screen>,
     activeDownloads: Int,
+    compact: Boolean,
     onNavigate: (String) -> Unit,
 ) {
+    if (compact) {
+        CompactNavRail(currentDestination, navItems, activeDownloads, onNavigate)
+        return
+    }
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         header = {
@@ -198,28 +223,84 @@ private fun AppNavRail(
     ) {
         Spacer(modifier = Modifier.height(10.dp))
         navItems.forEach { screen ->
-            val selected = isSelected(screen.route, currentDestination)
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onNavigate(screen.route) },
-                modifier = Modifier.atrilFocusVisual(
-                    shape = RoundedCornerShape(14.dp),
-                    scale = 1.03f,
-                    tintAlpha = 0.10f,
-                ),
-                icon = { NavTabIcon(screen, selected, activeDownloads) },
-                label = { Text(screen.title) },
-                alwaysShowLabel = true,
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
+            RailItem(screen, currentDestination, activeDownloads, onNavigate)
         }
     }
+}
+
+/**
+ * Variante del rail para pantallas bajas: misma superficie, ancho, insets y
+ * separación que [NavigationRail], pero con la cabecera reducida al logo (sin
+ * el nombre) y la columna desplazable. Así los 5 ítems caben completos en
+ * 411 dp de alto y, si la altura aún es menor, el rail hace scroll en lugar
+ * de recortar el último ítem.
+ */
+@Composable
+private fun CompactNavRail(
+    currentDestination: NavDestination?,
+    navItems: List<Screen>,
+    activeDownloads: Int,
+    onNavigate: (String) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(80.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(NavigationRailDefaults.windowInsets)
+                .padding(vertical = 4.dp)
+                .selectableGroup()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            navItems.forEach { screen ->
+                RailItem(screen, currentDestination, activeDownloads, onNavigate)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(
+    screen: Screen,
+    currentDestination: NavDestination?,
+    activeDownloads: Int,
+    onNavigate: (String) -> Unit,
+) {
+    val selected = isSelected(screen.route, currentDestination)
+    NavigationRailItem(
+        selected = selected,
+        onClick = { onNavigate(screen.route) },
+        modifier = Modifier.atrilFocusVisual(
+            shape = RoundedCornerShape(14.dp),
+            scale = 1.03f,
+            tintAlpha = 0.10f,
+        ),
+        icon = { NavTabIcon(screen, selected, activeDownloads) },
+        label = { Text(screen.title) },
+        alwaysShowLabel = true,
+        colors = NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    )
 }
 
 @Composable
