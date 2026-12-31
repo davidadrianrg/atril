@@ -542,6 +542,10 @@ private fun ShelfHeader(
                     contentDescription = tr(
                         if (searchExpanded) "shelf.search_clear" else "shelf.search_placeholder"
                     ),
+                    // Tint explícito (como el icono de orden): en horizontal la
+                    // pantalla no va dentro del Scaffold del shell y
+                    // LocalContentColor quedaría en negro sobre fondo oscuro.
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (count > 0) {
