@@ -1,6 +1,7 @@
 package es.davidadrianrg.atril.download
 
 import android.content.Context
+import android.util.Base64
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -32,6 +33,22 @@ import java.util.concurrent.TimeUnit
 class DownloadManager(private val context: Context) {
 
     private val workManager = WorkManager.getInstance(context)
+
+    // WorkInfo doesn't expose inputData: keep a copy of each work's input Data
+    // keyed by work id, so ENQUEUED tasks (no progress/output yet) show the
+    // real title, platform and file name.
+    private val metaPrefs = context.getSharedPreferences(PREFS_TASK_META, Context.MODE_PRIVATE)
+
+    private fun rememberInputMeta(workId: String, input: Data) {
+        val encoded = runCatching { Base64.encodeToString(input.toByteArray(), Base64.NO_WRAP) }.getOrNull()
+        if (encoded != null) metaPrefs.edit().putString(workId, encoded).apply()
+    }
+
+    private fun recallInputMeta(workId: String): Data {
+        val encoded = metaPrefs.getString(workId, null) ?: return Data.EMPTY
+        return runCatching { Data.fromByteArray(Base64.decode(encoded, Base64.NO_WRAP)) }
+            .getOrDefault(Data.EMPTY)
+    }
 
     fun enqueueDownload(
         rom: Rom,
@@ -75,6 +92,7 @@ class DownloadManager(private val context: Context) {
         // mismo fichero se pisaban el parcial mutuamente y la cola parecía
         // "reiniciarse todas las descargas".
         workManager.enqueueUniqueWork(workTagForRom(rom.id), ExistingWorkPolicy.KEEP, request)
+        rememberInputMeta(request.id.toString(), inputData)
         return request.id.toString()
     }
 
@@ -84,9 +102,11 @@ class DownloadManager(private val context: Context) {
      */
     fun observeDownloads(): Flow<List<DownloadTask>> {
         return workManager.getWorkInfosByTagFlow(TAG_DOWNLOAD).map { workInfos ->
+            val knownIds = workInfos.map { it.id.toString() }.toSet()
+            metaPrefs.edit().apply { (metaPrefs.all.keys - knownIds).forEach { remove(it) } }.apply()
             workInfos
                 .filter { it.state != WorkInfo.State.CANCELLED }
-                .map { it.toDownloadTask() }
+                .map { it.toDownloadTask(recallInputMeta(it.id.toString())) }
                 .sortedByDescending { it.isRunning }
         }
     }
@@ -155,6 +175,7 @@ class DownloadManager(private val context: Context) {
 
         // REPLACE: sustituye cualquier resto del work anterior de ese ROM.
         workManager.enqueueUniqueWork(workTagForRom(romId), ExistingWorkPolicy.REPLACE, request)
+        rememberInputMeta(request.id.toString(), inputData)
         return request.id.toString()
     }
 
@@ -164,29 +185,17 @@ class DownloadManager(private val context: Context) {
      * Converts a WorkInfo to a DownloadTask.
      * Reads metadata from progress Data (which includes rom info + progress updates).
      */
-    private fun WorkInfo.toDownloadTask(): DownloadTask {
+    private fun WorkInfo.toDownloadTask(inputData: Data): DownloadTask {
         val progressData = progress
         val outputData = outputData
-
-        val romId = progressData.getInt(DownloadWorker.KEY_ROM_ID, -1)
-        val romName = progressData.getString(DownloadWorker.KEY_ROM_NAME)
-            ?: outputData.getString(DownloadWorker.KEY_ROM_NAME)
-            ?: "Unknown"
-        val fileName = progressData.getString(DownloadWorker.KEY_FILE_NAME)
-            ?: outputData.getString(DownloadWorker.KEY_FILE_NAME)
-            ?: ""
-        val platformSlug = progressData.getString(DownloadWorker.KEY_PLATFORM_SLUG)
-            ?: outputData.getString(DownloadWorker.KEY_PLATFORM_SLUG)
-            ?: ""
-        val romsRootPath = progressData.getString(DownloadWorker.KEY_ROMS_ROOT_PATH)
-            ?: outputData.getString(DownloadWorker.KEY_ROMS_ROOT_PATH)
+        val meta = resolveTaskMeta(progressData, outputData, inputData)
 
         return DownloadTask(
-            romId = romId,
-            romName = romName,
-            fileName = fileName,
-            platformSlug = platformSlug,
-            romsRootPath = romsRootPath,
+            romId = meta.romId,
+            romName = meta.romName,
+            fileName = meta.fileName,
+            platformSlug = meta.platformSlug,
+            romsRootPath = meta.romsRootPath,
             workId = id.toString(),
             progress = progressData.getInt(DownloadWorker.KEY_PROGRESS, 0),
             isIndeterminate = progressData.getBoolean(DownloadWorker.KEY_INDETERMINATE, false),
@@ -203,5 +212,34 @@ class DownloadManager(private val context: Context) {
 
     companion object {
         private const val TAG_DOWNLOAD = "romm_download"
+        private const val PREFS_TASK_META = "romm_download_task_meta"
     }
+}
+
+/** Identity metadata of a download task, resolved from WorkManager Data. */
+internal data class DownloadTaskMeta(
+    val romId: Int,
+    val romName: String,
+    val fileName: String,
+    val platformSlug: String,
+    val romsRootPath: String?,
+)
+
+/**
+ * Resolves task metadata with priority progress → outputData → inputData.
+ *
+ * An ENQUEUED work has neither progress nor outputData yet, but
+ * [DownloadManager.enqueueDownload] writes rom/file/platform to inputData,
+ * so the queued card can already show the real title, platform and file.
+ */
+internal fun resolveTaskMeta(progress: Data, output: Data, input: Data): DownloadTaskMeta {
+    val sources = listOf(progress, output, input)
+    fun string(key: String) = sources.firstNotNullOfOrNull { it.getString(key) }
+    return DownloadTaskMeta(
+        romId = sources.firstNotNullOfOrNull { it.getInt(DownloadWorker.KEY_ROM_ID, -1).takeIf { id -> id != -1 } } ?: -1,
+        romName = string(DownloadWorker.KEY_ROM_NAME) ?: "Unknown",
+        fileName = string(DownloadWorker.KEY_FILE_NAME) ?: "",
+        platformSlug = string(DownloadWorker.KEY_PLATFORM_SLUG) ?: "",
+        romsRootPath = string(DownloadWorker.KEY_ROMS_ROOT_PATH),
+    )
 }
