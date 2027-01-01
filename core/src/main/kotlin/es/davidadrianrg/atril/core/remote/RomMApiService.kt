@@ -1,5 +1,6 @@
 package es.davidadrianrg.atril.core.remote
 
+import es.davidadrianrg.atril.core.remote.dto.FirmwareDto
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
 import es.davidadrianrg.atril.core.remote.dto.RomResponse
@@ -191,6 +192,24 @@ interface RomMApiService {
     /** POST /api/tasks/scan — escaneo rápido (202). */
     @POST("api/tasks/scan")
     suspend fun startScan(@Body payload: ScanRequest): ResponseBody
+
+    // ── Firmware / BIOS ─────────────────────────────────────────────────
+
+    /** GET /api/firmware[?platform_id=] — BIOS disponibles (todas o por plataforma). */
+    @GET("api/firmware")
+    suspend fun getFirmware(@Query("platform_id") platformId: Int? = null): List<FirmwareDto>
+
+    /**
+     * GET /api/firmware/{id}/content/{file_name} — descarga de un fichero de
+     * BIOS. El nombre final es el del servidor; el de la URL solo satisface a
+     * EmulatorJS.
+     */
+    @Streaming
+    @GET("api/firmware/{id}/content/{file_name}")
+    suspend fun downloadFirmware(
+        @Path("id") firmwareId: Int,
+        @Path("file_name", encoded = true) fileName: String,
+    ): Response<ResponseBody>
 
     // ── Buscar coincidencia (metadatos) ─────────────────────────────────
 

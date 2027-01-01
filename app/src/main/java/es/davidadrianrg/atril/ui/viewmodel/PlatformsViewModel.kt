@@ -2,6 +2,7 @@ package es.davidadrianrg.atril.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import es.davidadrianrg.atril.core.bios.BiosFile
 import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.platform.PlatformNaming
@@ -40,6 +41,7 @@ sealed interface DownloadFolderChangeResult {
 
 class PlatformsViewModel(
     private val romRepository: RomRepository,
+    private val biosRepository: es.davidadrianrg.atril.data.bios.BiosRepository,
 ) : ViewModel() {
 
     val platforms: StateFlow<List<Platform>> = romRepository.getCachedPlatforms()
@@ -73,6 +75,17 @@ class PlatformsViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
+    /** BIOS disponibles por plataforma (`platform_id -> ficheros`). */
+    private val _biosByPlatform = MutableStateFlow<Map<Int, List<BiosFile>>>(emptyMap())
+    val biosByPlatform = _biosByPlatform.asStateFlow()
+
+    /** Recarga los BIOS del servidor para decidir qué acciones mostrar. */
+    fun loadBios() {
+        viewModelScope.launch {
+            _biosByPlatform.value = runCatching { biosRepository.listByPlatform() }.getOrDefault(emptyMap())
+        }
+    }
+
     fun refreshPlatforms(serverUrl: String, apiKey: String) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -81,6 +94,7 @@ class PlatformsViewModel(
             when (val result = romRepository.fetchAndCachePlatforms()) {
                 is ApiResult.Success -> {
                     // platforms flow auto-refreshes from Room
+                    loadBios()
                 }
                 is ApiResult.Error -> {
                     _error.value = result.kind.toUserMessage()
