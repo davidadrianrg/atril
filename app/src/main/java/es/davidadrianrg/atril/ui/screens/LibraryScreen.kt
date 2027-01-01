@@ -796,7 +796,7 @@ fun LibraryScreen() {
                         badge = "${missingRoms.size}",
                     ) {
                         Icon(
-                            Icons.Filled.DownloadDone,
+                            Icons.Filled.Download,
                             contentDescription = tr("library.download_missing", missingRoms.size),
                             modifier = Modifier.size(22.dp),
                         )
@@ -1206,7 +1206,7 @@ fun LibraryScreen() {
             onDismissRequest = { showBatchDialog = false },
             icon = {
                 Icon(
-                    Icons.Filled.DownloadDone,
+                    Icons.Filled.Download,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                     tint = MaterialTheme.colorScheme.primary,
