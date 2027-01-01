@@ -164,7 +164,7 @@ fun PlatformsScreen() {
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 actions = {
-                    if (platforms.isNotEmpty()) {
+                    if (platforms.size > 1) {
                         TextButton(
                             onClick = { viewModel.setAllVisible(!allVisible) },
                             modifier = Modifier.atrilFocusVisual(
