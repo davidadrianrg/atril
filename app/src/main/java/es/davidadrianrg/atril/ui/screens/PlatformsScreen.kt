@@ -678,7 +678,7 @@ private fun PlatformCard(
                         )
                         val localRomCount = localStat?.romCount ?: 0
                         Text(
-                            "${PlatformNaming.esdeDisplayName(platform.slug, platform.name)} • ${platform.romCount} ROMs • $currentEmulator" +
+                            "${platform.romCount} ROMs • $currentEmulator" +
                                 if (localRomCount > 0) {
                                     " • " + tr("platforms.card.local_count", localRomCount)
                                 } else {
