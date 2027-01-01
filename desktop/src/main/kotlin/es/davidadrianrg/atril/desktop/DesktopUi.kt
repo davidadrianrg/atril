@@ -96,6 +96,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import es.davidadrianrg.atril.core.bios.hasAnyBios
+import es.davidadrianrg.atril.core.bios.hasBiosForPlatform
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.DownloadFilter
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
@@ -304,6 +306,10 @@ fun PlatformsScreen(state: DesktopAppState) {
     val loading by state.loadingPlatforms.collectAsState()
     val connected by state.connected.collectAsState()
     val stats by state.localStats.collectAsState()
+    val biosByPlatform by state.biosByPlatform.collectAsState()
+    var biosAll by remember { mutableStateOf(false) }
+    var biosPlatform by remember { mutableStateOf<PlatformDto?>(null) }
+    val platformSlugs = remember(platforms) { platforms.associate { it.id to it.slug } }
     var platformQuery by remember { mutableStateOf("") }
     val visiblePlatforms = remember(platforms, platformQuery) {
         PlatformSearch.filter(
@@ -361,6 +367,14 @@ fun PlatformsScreen(state: DesktopAppState) {
                         .desktopFocusVisual(shape = RoundedCornerShape(12.dp), scale = 1.02f),
                 )
                 Spacer(Modifier.width(10.dp))
+            }
+            if (hasAnyBios(biosByPlatform)) {
+                OutlinedButton(onClick = { biosAll = true }) {
+                    Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("bios.action.download_all"))
+                }
+                Spacer(Modifier.width(8.dp))
             }
             IconButton(onClick = state::refreshCurrentView, enabled = connected) {
                 Icon(AppIcons.Refresh, contentDescription = tr("platforms.refresh"))
@@ -437,7 +451,14 @@ fun PlatformsScreen(state: DesktopAppState) {
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         gridItems(visiblePlatforms, key = { it.id }) { p ->
-                            PlatformConfigCard(p, hidden.contains(p.slug), stats[p.slug], state)
+                            PlatformConfigCard(
+                                p,
+                                hidden.contains(p.slug),
+                                stats[p.slug],
+                                state,
+                                hasBios = hasBiosForPlatform(biosByPlatform, p.id),
+                                onDownloadBios = { biosPlatform = p },
+                            )
                         }
                     }
                     VerticalScrollbar(
@@ -446,6 +467,25 @@ fun PlatformsScreen(state: DesktopAppState) {
                     )
                 }
             }
+        }
+
+        biosPlatform?.let { platform ->
+            BiosDownloadDialog(
+                title = tr("bios.dialog.title", PlatformNaming.esdeDisplayName(platform.slug, platform.displayName ?: platform.name)),
+                platformId = platform.id,
+                api = state.apiService,
+                platformSlugs = platformSlugs,
+                onDismiss = { biosPlatform = null },
+            )
+        }
+        if (biosAll) {
+            BiosDownloadDialog(
+                title = tr("bios.dialog.title.all"),
+                platformId = null,
+                api = state.apiService,
+                platformSlugs = platformSlugs,
+                onDismiss = { biosAll = false },
+            )
         }
     }
 }
@@ -456,6 +496,8 @@ private fun PlatformConfigCard(
     hidden: Boolean,
     stat: PlatformLocalStat?,
     state: DesktopAppState,
+    hasBios: Boolean = false,
+    onDownloadBios: () -> Unit = {},
 ) {
     var showConfig by remember { mutableStateOf(false) }
     Card(
@@ -524,6 +566,13 @@ private fun PlatformConfigCard(
             Row {
                 TextButton(onClick = { showConfig = true }) {
                     Text(tr("platforms.card.configure"), style = MaterialTheme.typography.labelMedium)
+                }
+                if (hasBios) {
+                    TextButton(onClick = onDownloadBios) {
+                        Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(tr("bios.title"), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 stat?.takeIf { it.totalBytes > 0 }?.let {
                     Spacer(Modifier.weight(1f))

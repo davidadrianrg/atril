@@ -68,6 +68,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import es.davidadrianrg.atril.AtrilApplication
+import es.davidadrianrg.atril.core.bios.hasAnyBios
+import es.davidadrianrg.atril.core.bios.hasBiosForPlatform
 import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.library.PlatformSearch
@@ -92,11 +94,24 @@ fun PlatformsScreen() {
 
     val viewModel: PlatformsViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { PlatformsViewModel(container.romRepository) }
+            initializer {
+                PlatformsViewModel(
+                    romRepository = container.romRepository,
+                    biosRepository = es.davidadrianrg.atril.data.bios.BiosRepository(
+                        context.applicationContext,
+                        container.settingsRepository,
+                    ),
+                )
+            }
         }
     )
 
     val platforms by viewModel.platforms.collectAsState()
+    val biosByPlatform by viewModel.biosByPlatform.collectAsState()
+    // Diálogos de descarga de BIOS (una plataforma o todas).
+    var biosPlatform by remember { mutableStateOf<Platform?>(null) }
+    var biosAll by remember { mutableStateOf(false) }
+    val platformSlugs = remember(platforms) { platforms.associate { it.id to it.slug } }
     var platformQuery by remember { mutableStateOf("") }
     val visiblePlatforms = remember(platforms, platformQuery) {
         PlatformSearch.filter(
@@ -150,6 +165,12 @@ fun PlatformsScreen() {
     LaunchedEffect(settings.isConfigured) {
         if (settings.isConfigured && platforms.isEmpty()) {
             viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey)
+        }
+    }
+
+    LaunchedEffect(settings.isConfigured, platforms.isNotEmpty()) {
+        if (settings.isConfigured && platforms.isNotEmpty()) {
+            viewModel.loadBios()
         }
     }
 
@@ -221,7 +242,7 @@ fun PlatformsScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 tr("android.platforms.visible_count", platforms.count { it.visible }, platforms.size),
                                 style = MaterialTheme.typography.titleMedium,
@@ -232,6 +253,24 @@ fun PlatformsScreen() {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        if (hasAnyBios(biosByPlatform)) {
+                            TextButton(
+                                onClick = { biosAll = true },
+                                modifier = Modifier.atrilFocusVisual(
+                                    shape = RoundedCornerShape(50),
+                                    scale = 1.05f,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Download,
+                                    contentDescription = tr("bios.action.download_all"),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text(tr("bios.title"))
+                            }
                         }
                         FilledTonalButton(
                             onClick = { viewModel.refreshPlatforms(settings.serverUrl, settings.apiKey) },
@@ -515,11 +554,32 @@ fun PlatformsScreen() {
                         },
                         romsRootPaths = romsRootPaths,
                         localStat = localStatFor(libraryStats, platform.slug),
+                        hasBios = hasBiosForPlatform(biosByPlatform, platform.id),
+                        onDownloadBios = { biosPlatform = it },
                     )
                 }
                 }
             }
         }
+    }
+
+    biosPlatform?.let { platform ->
+        BiosDownloadDialog(
+            title = tr("bios.dialog.title", PlatformNaming.esdeDisplayName(platform.slug, platform.name)),
+            platformId = platform.id,
+            platformSlugs = platformSlugs,
+            settingsRepository = container.settingsRepository,
+            onDismiss = { biosPlatform = null },
+        )
+    }
+    if (biosAll) {
+        BiosDownloadDialog(
+            title = tr("bios.dialog.title.all"),
+            platformId = null,
+            platformSlugs = platformSlugs,
+            settingsRepository = container.settingsRepository,
+            onDismiss = { biosAll = false },
+        )
     }
 }
 
@@ -540,6 +600,8 @@ private fun PlatformCard(
     onDownloadFolderChange: (Platform, String?, (DownloadFolderChangeResult) -> Unit) -> Unit,
     romsRootPaths: List<String>,
     localStat: PlatformStat? = null,
+    hasBios: Boolean = false,
+    onDownloadBios: (Platform) -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -666,6 +728,30 @@ private fun PlatformCard(
                                     tr("android.platforms.folder_change"),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
+                            }
+                            if (hasBios) {
+                                TextButton(
+                                    onClick = { onDownloadBios(platform) },
+                                    modifier = Modifier.atrilFocusVisual(
+                                        shape = RoundedCornerShape(50),
+                                        scale = 1.05f,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Download,
+                                        contentDescription = tr(
+                                            "bios.action.download_platform",
+                                            PlatformNaming.esdeDisplayName(platform.slug, platform.name),
+                                        ),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text(
+                                        tr("bios.title"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                         }
                     }
