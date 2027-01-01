@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -722,13 +723,33 @@ fun LibraryScreen() {
                     ExposedDropdownMenu(
                         expanded = platformMenuExpanded,
                         onDismissRequest = { platformMenuExpanded = false },
+                        matchTextFieldWidth = false,
+                        modifier = Modifier.widthIn(min = 260.dp, max = 340.dp),
                     ) {
                         platforms.forEach { platform ->
+                            val isActivePlatform = platform.id == selectedPlatformId
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        "${es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(platform.slug, platform.name)} (${platform.romCount})",
+                                        text = "${es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(platform.slug, platform.name)} (${platform.romCount})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isActivePlatform) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isActivePlatform) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                },
+                                leadingIcon = {
+                                    if (isActivePlatform) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = tr("android.library.platform_active"),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.size(24.dp))
+                                    }
                                 },
                                 modifier = Modifier.atrilFocusVisual(
                                     shape = RoundedCornerShape(10.dp),
