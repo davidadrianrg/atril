@@ -1290,6 +1290,16 @@ private fun DownloadsStorageCard(summary: StorageSummary) {
 private fun formatStorageBytes(bytes: Long): String =
     if (bytes <= 0L) "0 B" else formatBytes(bytes)
 
+/** Nombre visible de plataforma en la tarjeta de descarga (ES-DE, o `name` de RomM). */
+private fun downloadPlatformLabel(state: DesktopAppState, slug: String?): String {
+    val s = slug?.trim().orEmpty()
+    if (s.isEmpty()) return ""
+    return PlatformNaming.esdeDisplayName(
+        s,
+        state.platforms.value.firstOrNull { it.slug == s }?.name,
+    )
+}
+
 @Composable
 private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
     Card(
@@ -1304,7 +1314,7 @@ private fun DownloadCard(t: DesktopTask, state: DesktopAppState) {
                 Column(Modifier.weight(1f)) {
                     Text(t.name, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        (t.platformSlug ?: "").uppercase(),
+                        downloadPlatformLabel(state, t.platformSlug),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

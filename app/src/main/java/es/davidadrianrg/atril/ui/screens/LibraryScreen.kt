@@ -796,7 +796,7 @@ fun LibraryScreen() {
                         badge = "${missingRoms.size}",
                     ) {
                         Icon(
-                            Icons.Filled.DownloadDone,
+                            Icons.Filled.Download,
                             contentDescription = tr("library.download_missing", missingRoms.size),
                             modifier = Modifier.size(22.dp),
                         )
@@ -1206,7 +1206,7 @@ fun LibraryScreen() {
             onDismissRequest = { showBatchDialog = false },
             icon = {
                 Icon(
-                    Icons.Filled.DownloadDone,
+                    Icons.Filled.Download,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
                     tint = MaterialTheme.colorScheme.primary,
@@ -1788,7 +1788,10 @@ internal fun RomDetailSheet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = rom.platformSlug.uppercase(),
+                    text = es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(
+                        rom.platformSlug,
+                        null,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

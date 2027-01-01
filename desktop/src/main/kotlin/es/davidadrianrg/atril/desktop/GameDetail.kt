@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.remote.dto.RomDto
 import es.davidadrianrg.atril.core.ui.DetailFormat
 import java.net.URI
@@ -118,7 +119,10 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
                 )
                 rep.platformSlug?.let { slug ->
                     DetailChip(
-                        text = slug.uppercase(),
+                        text = PlatformNaming.esdeDisplayName(
+                            slug,
+                            state.platforms.value.firstOrNull { it.slug == slug }?.name,
+                        ),
                         container = MaterialTheme.colorScheme.primaryContainer,
                         content = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
