@@ -715,10 +715,11 @@ private fun PlatformCard(
                                 tr("android.platforms.folder_label", effectiveFolder),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
                             )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             TextButton(
                                 onClick = { showFolderDialog = true },
                                 modifier = Modifier.atrilFocusVisual(
