@@ -164,24 +164,10 @@ fun GameDetailPanel(card: GameCard, state: DesktopAppState) {
         // ── Acciones principales ───────────────────────────────────────
         GameDetailSection(
             title = tr("game.detail.section.actions"),
-            icon = AppIcons.Download,
+            icon = if (card.downloaded) AppIcons.Settings else AppIcons.Download,
         ) {
             when {
                 card.downloaded -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            AppIcons.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            tr("common.downloaded"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(
                             onClick = { showDeleteDialog = true },

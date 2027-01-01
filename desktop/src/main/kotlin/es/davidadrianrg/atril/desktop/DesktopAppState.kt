@@ -19,6 +19,9 @@ import es.davidadrianrg.atril.domain.model.DownloadStatus
 import es.davidadrianrg.atril.core.remote.NetworkModule
 import es.davidadrianrg.atril.core.remote.RomMatcher
 import es.davidadrianrg.atril.core.remote.RomBrowse
+import es.davidadrianrg.atril.core.bios.BiosFile
+import es.davidadrianrg.atril.core.bios.firmwareToBiosFiles
+import es.davidadrianrg.atril.core.bios.groupBiosByPlatform
 import es.davidadrianrg.atril.core.remote.RomMApiService
 import es.davidadrianrg.atril.core.remote.dto.PlatformDto
 import es.davidadrianrg.atril.core.remote.dto.RomDto
@@ -121,6 +124,10 @@ class DesktopAppState(private val scope: CoroutineScope) {
     private val _platforms = MutableStateFlow<List<PlatformDto>>(emptyList())
     val platforms: StateFlow<List<PlatformDto>> = _platforms
 
+    /** BIOS disponibles por plataforma (`platform_id -> ficheros`). */
+    private val _biosByPlatform = MutableStateFlow<Map<Int, List<BiosFile>>>(emptyMap())
+    val biosByPlatform: StateFlow<Map<Int, List<BiosFile>>> = _biosByPlatform
+
     private val _roms = MutableStateFlow<List<RomDto>>(emptyList())
     val roms: StateFlow<List<RomDto>> = _roms
 
@@ -164,6 +171,9 @@ class DesktopAppState(private val scope: CoroutineScope) {
 
     private var api: RomMApiService? = null
 
+    /** Cliente actual (null si no hay servidor conectado). Para BIOS y utilidades. */
+    val apiService: RomMApiService? get() = api
+
     // init al FINAL de la clase: las propiedades declaradas más abajo
     // (_hiddenPlatforms, _lastSync, _autoSyncMinutes…) deben estar ya
     // inicializadas cuando el bloque corra.
@@ -182,6 +192,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
         config.apiKey = apiKey
         val svc = NetworkModule.createApiService(serverUrl, apiKey)
         api = svc
+        _biosByPlatform.value = emptyMap()
         refreshPlatforms(silent)
     }
 
@@ -221,6 +232,16 @@ class DesktopAppState(private val scope: CoroutineScope) {
         _connected.value = false
         _platforms.value = emptyList()
         _roms.value = emptyList()
+        _biosByPlatform.value = emptyMap()
+    }
+
+    /** Recarga los BIOS del servidor para decidir qué acciones mostrar. */
+    private fun refreshBios(svc: RomMApiService) {
+        scope.launch {
+            _biosByPlatform.value = runCatching {
+                groupBiosByPlatform(firmwareToBiosFiles(svc.getFirmware(null)))
+            }.getOrDefault(emptyMap())
+        }
     }
 
     private fun refreshPlatforms(silent: Boolean = false) {
@@ -231,6 +252,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
                 val plats = svc.getPlatforms()
                 _platforms.value = plats
                 _connected.value = true
+                refreshBios(svc)
             } catch (e: Exception) {
                 _connected.value = false
                 if (!silent) showSnackbar(tr("connection.error", e.message))

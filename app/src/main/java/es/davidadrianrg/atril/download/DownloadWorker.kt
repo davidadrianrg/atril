@@ -1,10 +1,13 @@
 package es.davidadrianrg.atril.download
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.util.Log
@@ -583,6 +586,7 @@ class DownloadWorker(
      * [Result.Failure]; nunca [Result.retry]). Un fallo al notificar jamás
      * debe tumbar la descarga, así que todo va dentro de [runCatching].
      */
+    @SuppressLint("RestrictedApi")
     private fun notifyDownloadResult(result: Result) {
         val success = result is Result.Success
         if (!success && result !is Result.Failure) return
@@ -596,6 +600,9 @@ class DownloadWorker(
 
         runCatching {
             val context = applicationContext
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return@runCatching
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return@runCatching
             createResultNotificationChannel()
 
