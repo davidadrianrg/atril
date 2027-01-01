@@ -64,6 +64,19 @@ class I18nTest {
     }
 
     @Test
+    fun `every key passed to trCount exists`() {
+        val call = Regex("""\btrCount\([\s\S]*?"([A-Za-z0-9_.]+)"\s*,\s*"([A-Za-z0-9_.]+)"""")
+        val used = listOf("src/main", "../desktop/src/main", "../app/src/main")
+            .map(::File)
+            .filter { it.isDirectory }
+            .flatMap { dir -> dir.walk().filter { it.extension == "kt" }.toList() }
+            .flatMap { file -> call.findAll(file.readText()).flatMap { it.groupValues.drop(1) }.map { key -> key to file.name } }
+            .toList()
+        val unknown = used.filter { (key, _) -> base.getProperty(key) == null }
+        assertTrue("unknown keys: $unknown", unknown.isEmpty())
+    }
+
+    @Test
     fun `labels built from enum ids are all translated`() {
         for (policy in ConflictPolicy.entries) {
             assertNotEquals(policy.displayName, "conflict_policy.${policy.id}")

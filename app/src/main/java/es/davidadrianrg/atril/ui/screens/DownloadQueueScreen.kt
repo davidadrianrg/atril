@@ -68,6 +68,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.DownloadFilter
 import es.davidadrianrg.atril.core.download.filterDownloads
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.i18n.trCount
 import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.storage.StorageSummary
 import es.davidadrianrg.atril.domain.model.DownloadTask
@@ -339,7 +340,9 @@ private fun DownloadStorageCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = tr(
+                text = trCount(
+                    summary.downloadedCount,
+                    "downloads.storage_used.one",
                     "downloads.storage_used",
                     formatBytesForUi(summary.downloadedBytes),
                     summary.downloadedCount,

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -162,6 +163,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.i18n.trCount
 import es.davidadrianrg.atril.core.library.LibraryGridDensity
 import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
 import es.davidadrianrg.atril.core.library.LibraryPrefsRestore
@@ -722,13 +724,33 @@ fun LibraryScreen() {
                     ExposedDropdownMenu(
                         expanded = platformMenuExpanded,
                         onDismissRequest = { platformMenuExpanded = false },
+                        matchTextFieldWidth = false,
+                        modifier = Modifier.widthIn(min = 260.dp, max = 340.dp),
                     ) {
                         platforms.forEach { platform ->
+                            val isActivePlatform = platform.id == selectedPlatformId
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        "${es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(platform.slug, platform.name)} (${platform.romCount})",
+                                        text = "${es.davidadrianrg.atril.core.platform.PlatformNaming.esdeDisplayName(platform.slug, platform.name)} (${platform.romCount})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isActivePlatform) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isActivePlatform) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                },
+                                leadingIcon = {
+                                    if (isActivePlatform) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = tr("android.library.platform_active"),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.size(24.dp))
+                                    }
                                 },
                                 modifier = Modifier.atrilFocusVisual(
                                     shape = RoundedCornerShape(10.dp),
@@ -1217,7 +1239,13 @@ fun LibraryScreen() {
             text = {
                 Column {
                     Text(
-                        tr("android.library.batch.confirm", missingRoms.size, platformName),
+                        trCount(
+                            missingRoms.size,
+                            "android.library.batch.confirm.one",
+                            "android.library.batch.confirm",
+                            missingRoms.size,
+                            platformName,
+                        ),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

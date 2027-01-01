@@ -60,6 +60,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -105,6 +106,7 @@ import es.davidadrianrg.atril.core.download.filterDownloads
 import es.davidadrianrg.atril.core.download.formatEtaFor
 import es.davidadrianrg.atril.core.i18n.I18n
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.i18n.trCount
 import es.davidadrianrg.atril.core.ui.ConfigCategory
 import es.davidadrianrg.atril.desktop.desktopFocusVisual
 import es.davidadrianrg.atril.core.library.ShelfLayout
@@ -411,9 +413,9 @@ fun PlatformsScreen(state: DesktopAppState) {
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(tr("platforms.local_roms", totalRoms), style = MaterialTheme.typography.titleSmall)
+                            Text(trCount(totalRoms, "platforms.local_roms.one", "platforms.local_roms", totalRoms), style = MaterialTheme.typography.titleSmall)
                             Text(
-                                tr("platforms.with_downloads", stats.size),
+                                trCount(stats.size, "platforms.with_downloads.one", "platforms.with_downloads", stats.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -551,8 +553,9 @@ private fun PlatformConfigCard(
                     )
                     val subtitle = buildString {
                         append(p.slug)
-                        append(" • ${p.romCount} ROMs")
-                        stat?.let { append(" • "); append(tr("platforms.card.local_count", it.romCount)) }
+                        append(" • ")
+                        append(trCount(p.romCount, "platforms.card.rom_count.one", "platforms.card.rom_count", p.romCount))
+                        stat?.let { append(" • "); append(trCount(it.romCount, "platforms.card.local_count.one", "platforms.card.local_count", it.romCount)) }
                     }
                     Text(
                         subtitle,
@@ -972,7 +975,7 @@ fun LibraryScreen(state: DesktopAppState) {
         AlertDialog(
             onDismissRequest = { showBatchDialog = false },
             icon = { Icon(AppIcons.DownloadDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(tr("library.batch.title", missingCount)) },
+            title = { Text(trCount(missingCount, "library.batch.title.one", "library.batch.title", missingCount)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(tr("library.batch.message"))
@@ -1309,7 +1312,9 @@ private fun DownloadsStorageCard(summary: StorageSummary) {
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                tr(
+                trCount(
+                    summary.downloadedCount,
+                    "downloads.storage_used.one",
                     "downloads.storage_used",
                     formatStorageBytes(summary.downloadedBytes),
                     summary.downloadedCount,
@@ -1986,6 +1991,13 @@ fun SettingsScreen(state: DesktopAppState) {
                             valueRange = 1f..5f,
                             steps = 3,
                             modifier = Modifier.fillMaxWidth(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }

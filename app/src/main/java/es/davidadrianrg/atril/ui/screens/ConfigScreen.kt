@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -619,6 +620,13 @@ fun ConfigScreen() {
                                 onValueChange = { viewModel.setMaxConcurrentDownloads(it.toInt()) },
                                 valueRange = 1f..5f,
                                 steps = 3,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(

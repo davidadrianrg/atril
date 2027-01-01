@@ -30,4 +30,10 @@ class ShelfHeaderBadgeTest {
         val expected = tr("shelf.count", "0")
         assertEquals(expected, shelfHeaderBadge(count = 0, sizeText = null))
     }
+
+    @Test
+    fun `one game is singular`() {
+        assertEquals(tr("shelf.count.one", "1"), shelfHeaderBadge(count = 1, sizeText = null))
+        assertEquals("${tr("shelf.count.one", "1")} · 1 KB", shelfHeaderBadge(count = 1, sizeText = "1 KB"))
+    }
 }
