@@ -40,6 +40,7 @@ import es.davidadrianrg.atril.core.bios.firmwareToBiosFiles
 import es.davidadrianrg.atril.core.i18n.tr
 import es.davidadrianrg.atril.core.remote.RomMApiService
 import es.davidadrianrg.atril.core.ui.Format
+import es.davidadrianrg.atril.domain.model.toUserMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
@@ -77,14 +78,14 @@ fun BiosDownloadDialog(
         loading = true
         error = null
         if (api == null) {
-            error = "not connected"
+            error = tr("common.server_not_configured")
             loading = false
             return
         }
         scope.launch {
             runCatching { firmwareToBiosFiles(api.getFirmware(platformId)) }
                 .onSuccess { files = it; loading = false }
-                .onFailure { error = it.message ?: it::class.simpleName; loading = false }
+                .onFailure { error = it.toUserMessage(); loading = false }
         }
     }
 
@@ -276,7 +277,7 @@ fun BiosDownloadDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: e::class.simpleName
+                            error = e.toUserMessage()
                         } finally {
                             progress = null
                             running = false

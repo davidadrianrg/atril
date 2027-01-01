@@ -10,8 +10,8 @@ import es.davidadrianrg.atril.data.repository.RomRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import es.davidadrianrg.atril.domain.model.ApiResult
-import es.davidadrianrg.atril.domain.model.ErrorKind
 import es.davidadrianrg.atril.domain.model.Platform
+import es.davidadrianrg.atril.domain.model.userMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -97,7 +97,7 @@ class PlatformsViewModel(
                     loadBios()
                 }
                 is ApiResult.Error -> {
-                    _error.value = result.kind.toUserMessage()
+                    _error.value = result.kind.userMessage()
                 }
             }
             _isLoading.value = false
@@ -216,15 +216,4 @@ class PlatformsViewModel(
             }
         }
     }
-}
-
-/**
- * Maps [ErrorKind] to user-facing Spanish messages.
- */
-private fun ErrorKind.toUserMessage(): String = when (this) {
-    ErrorKind.NETWORK -> tr("android.platforms.error.network")
-    ErrorKind.AUTH -> tr("android.platforms.error.auth")
-    ErrorKind.NOT_FOUND -> tr("android.platforms.error.not_found")
-    ErrorKind.SERVER -> tr("android.platforms.error.server")
-    ErrorKind.UNKNOWN -> tr("android.platforms.error.unknown")
 }

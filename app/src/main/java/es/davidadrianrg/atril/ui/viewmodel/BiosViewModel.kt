@@ -8,6 +8,7 @@ import es.davidadrianrg.atril.core.bios.BiosLayout
 import es.davidadrianrg.atril.core.bios.BiosProgress
 import es.davidadrianrg.atril.core.bios.BiosResult
 import es.davidadrianrg.atril.data.bios.BiosRepository
+import es.davidadrianrg.atril.domain.model.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +41,7 @@ class BiosViewModel(
         viewModelScope.launch {
             runCatching { repository.list(platformId) }
                 .onSuccess { files -> _state.value = BiosUiState(files = files) }
-                .onFailure { e -> _state.value = BiosUiState(loadError = e.message ?: e::class.simpleName) }
+                .onFailure { e -> _state.value = BiosUiState(loadError = e.toUserMessage()) }
         }
     }
 
@@ -69,7 +70,7 @@ class BiosViewModel(
                     _state.value = _state.value.copy(
                         running = false,
                         progress = null,
-                        error = e.message ?: e::class.simpleName,
+                        error = e.toUserMessage(),
                     )
                 }
         }

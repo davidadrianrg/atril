@@ -16,6 +16,7 @@ import es.davidadrianrg.atril.core.library.LibraryQuery
 import es.davidadrianrg.atril.core.library.LibraryStore
 import es.davidadrianrg.atril.core.library.RomDtoLibraryAdapter
 import es.davidadrianrg.atril.domain.model.DownloadStatus
+import es.davidadrianrg.atril.domain.model.toUserMessage
 import es.davidadrianrg.atril.core.remote.NetworkModule
 import es.davidadrianrg.atril.core.remote.RomMatcher
 import es.davidadrianrg.atril.core.remote.RomBrowse
@@ -255,7 +256,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
                 refreshBios(svc)
             } catch (e: Exception) {
                 _connected.value = false
-                if (!silent) showSnackbar(tr("connection.error", e.message))
+                if (!silent) showSnackbar(tr("connection.error", e.toUserMessage()))
             } finally {
                 _loadingPlatforms.value = false
             }
@@ -308,7 +309,7 @@ class DesktopAppState(private val scope: CoroutineScope) {
                 }
                 _roms.value = all
             } catch (e: Exception) {
-                showSnackbar(tr("app.snackbar.load_roms_error", e.message))
+                showSnackbar(tr("app.snackbar.load_roms_error", e.toUserMessage()))
             } finally {
                 _loadingRoms.value = false
             }
