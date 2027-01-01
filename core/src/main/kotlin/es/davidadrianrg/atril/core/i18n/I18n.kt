@@ -48,3 +48,11 @@ object I18n {
 
 /** Shorthand for [I18n.tr]. */
 fun tr(key: String, vararg args: Any?): String = I18n.tr(key, *args)
+
+/**
+ * Like [tr], but picks [oneKey] when [count] is 1 and [manyKey] otherwise.
+ * The format arguments are passed through as given (usually including the count
+ * for `{0}`, but not necessarily: `{1}` in `downloads.storage_used.one`).
+ */
+fun trCount(count: Int, oneKey: String, manyKey: String, vararg args: Any?): String =
+    tr(if (count == 1) oneKey else manyKey, *args)

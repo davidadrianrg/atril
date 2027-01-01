@@ -162,6 +162,7 @@ import es.davidadrianrg.atril.AtrilApplication
 import es.davidadrianrg.atril.core.download.BatchDownloadEstimate
 import es.davidadrianrg.atril.core.download.estimateBatchDownload
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.i18n.trCount
 import es.davidadrianrg.atril.core.library.LibraryGridDensity
 import es.davidadrianrg.atril.core.library.LibraryPlatformRestore
 import es.davidadrianrg.atril.core.library.LibraryPrefsRestore
@@ -1217,7 +1218,13 @@ fun LibraryScreen() {
             text = {
                 Column {
                     Text(
-                        tr("android.library.batch.confirm", missingRoms.size, platformName),
+                        trCount(
+                            missingRoms.size,
+                            "android.library.batch.confirm.one",
+                            "android.library.batch.confirm",
+                            missingRoms.size,
+                            platformName,
+                        ),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

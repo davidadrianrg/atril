@@ -72,6 +72,7 @@ import es.davidadrianrg.atril.core.bios.hasAnyBios
 import es.davidadrianrg.atril.core.bios.hasBiosForPlatform
 import es.davidadrianrg.atril.core.download.PathMapper
 import es.davidadrianrg.atril.core.i18n.tr
+import es.davidadrianrg.atril.core.i18n.trCount
 import es.davidadrianrg.atril.core.library.PlatformSearch
 import es.davidadrianrg.atril.core.platform.PlatformNaming
 import es.davidadrianrg.atril.core.ui.Format
@@ -372,7 +373,7 @@ fun PlatformsScreen() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            tr("platforms.local_roms", stats.totalRoms),
+                            trCount(stats.totalRoms, "platforms.local_roms.one", "platforms.local_roms", stats.totalRoms),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -461,7 +462,8 @@ fun PlatformsScreen() {
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    "${stats.totalRoms} ROMs · ${Format.formatBytes(stats.totalBytes)}",
+                                    trCount(stats.totalRoms, "platforms.card.rom_count.one", "platforms.card.rom_count", stats.totalRoms) +
+                                        " · ${Format.formatBytes(stats.totalBytes)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -678,9 +680,10 @@ private fun PlatformCard(
                         )
                         val localRomCount = localStat?.romCount ?: 0
                         Text(
-                            "${platform.romCount} ROMs • $currentEmulator" +
+                            trCount(platform.romCount, "platforms.card.rom_count.one", "platforms.card.rom_count", platform.romCount) +
+                                " • $currentEmulator" +
                                 if (localRomCount > 0) {
-                                    " • " + tr("platforms.card.local_count", localRomCount)
+                                    " • " + trCount(localRomCount, "platforms.card.local_count.one", "platforms.card.local_count", localRomCount)
                                 } else {
                                     ""
                                 },
