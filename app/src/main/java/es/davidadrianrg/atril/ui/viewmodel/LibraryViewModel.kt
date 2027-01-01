@@ -9,9 +9,9 @@ import es.davidadrianrg.atril.core.library.RomLibraryAdapter
 import es.davidadrianrg.atril.data.repository.RomRepository
 import es.davidadrianrg.atril.domain.model.ApiResult
 import es.davidadrianrg.atril.domain.model.DownloadStatus
-import es.davidadrianrg.atril.domain.model.ErrorKind
 import es.davidadrianrg.atril.domain.model.Rom
 import es.davidadrianrg.atril.domain.model.RomWithStatus
+import es.davidadrianrg.atril.domain.model.userMessage
 import es.davidadrianrg.atril.download.DownloadManager
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -335,7 +335,7 @@ class LibraryViewModel(
             _allPlatformLoading.value = true
             when (val result = romRepository.fetchAllRomsForPlatform(platformId, currentSearch)) {
                 is ApiResult.Success -> _platformAllRoms.value = result.data
-                is ApiResult.Error -> _events.emit(LibraryEvent.Error(result.message))
+                is ApiResult.Error -> _events.emit(LibraryEvent.Error(result.kind.userMessage()))
             }
             _allPlatformLoading.value = false
         }
@@ -421,7 +421,7 @@ class LibraryViewModel(
                 }
                 is ApiResult.Error -> {
                     if (generation == loadGeneration) {
-                        val userMessage = result.kind.toUserMessage()
+                        val userMessage = result.kind.userMessage()
                         _error.value = userMessage
                         _events.emit(LibraryEvent.Error(userMessage))
                     }
@@ -436,17 +436,6 @@ class LibraryViewModel(
 
     /** Token de la última carga lanzada (guard anti-respuesta-obsoleta). */
     private var loadGeneration = 0
-}
-
-/**
- * Maps [ErrorKind] to user-facing Spanish messages.
- */
-private fun ErrorKind.toUserMessage(): String = when (this) {
-    ErrorKind.NETWORK -> tr("android.library.error_network")
-    ErrorKind.AUTH -> tr("android.library.error_auth")
-    ErrorKind.NOT_FOUND -> tr("android.library.error_not_found")
-    ErrorKind.SERVER -> tr("android.library.error_server")
-    ErrorKind.UNKNOWN -> tr("android.library.error_unknown")
 }
 
 /** One-shot UI events emitted by the ViewModel. */
