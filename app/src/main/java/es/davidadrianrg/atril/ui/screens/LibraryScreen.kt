@@ -64,6 +64,7 @@ import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Sync
@@ -1836,24 +1837,10 @@ internal fun RomDetailSheet(
         // ── Acciones principales ───────────────────────────────────────
         DetailSection(
             title = tr("game.detail.section.actions"),
-            icon = Icons.Outlined.Download,
+            icon = if (isDownloaded) Icons.Outlined.Settings else Icons.Outlined.Download,
         ) {
             when {
                 isDownloaded -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            tr("common.downloaded"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
                     if (showMoveOption) {
                         OutlinedButton(
                             onClick = { onMove(!isOnSd) },
